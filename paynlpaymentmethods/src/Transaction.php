@@ -76,6 +76,67 @@ class Transaction
     }
 
     /**
+     * @param $cartId
+     * @return array
+     */
+    public static function getByCartId($cartId): array
+    {
+        $result = Db::getInstance()->getRow(
+            "SELECT * FROM `" . _DB_PREFIX_ . "pay_transactions` WHERE `cart_id` = " . (int)$cartId . " ORDER BY `id` DESC"
+        );
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
+     * @param string $oldTransactionId
+     * @param string $newTransactionId
+     * @return bool
+     */
+    public static function updateTransactionId(string $oldTransactionId, string $newTransactionId): bool
+    {
+        if ($oldTransactionId === '' || $newTransactionId === '' || $oldTransactionId === $newTransactionId) {
+            return false;
+        }
+
+        if (!empty(self::get($newTransactionId))) {
+            return true;
+        }
+
+        $db = Db::getInstance();
+        $sql = "UPDATE `" . _DB_PREFIX_ . "pay_transactions` SET `transaction_id` = '" . $db->escape($newTransactionId) . "', `updated_at` = now() WHERE `transaction_id` = '" . $db->escape($oldTransactionId) . "'";
+
+        return (bool)$db->execute($sql);
+    }
+
+    /**
+     * @param $cartId
+     * @param string $newTransactionId
+     * @return bool
+     */
+    public static function updateTransactionIdByCartId($cartId, string $newTransactionId): bool
+    {
+        if ($newTransactionId === '') {
+            return false;
+        }
+
+        if (!empty(self::get($newTransactionId))) {
+            return true;
+        }
+
+        $existing = self::getByCartId($cartId);
+        if (empty($existing['transaction_id'])) {
+            return false;
+        }
+
+        if ($existing['transaction_id'] === $newTransactionId) {
+            return true;
+        }
+
+        return self::updateTransactionId((string)$existing['transaction_id'], $newTransactionId);
+    }
+
+    /**
      * @param $payOrderId
      * @return array
      */

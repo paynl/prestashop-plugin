@@ -59,7 +59,7 @@ class PaynlPaymentMethods extends PaymentModule
         $this->version = '5.3.11';
         $this->ps_versions_compliancy = array('min' => '8.0.0', 'max' => _PS_VERSION_);
         $this->author = 'Pay.';
-        $this->controllers = array('startPayment', 'finish', 'exchange');
+        $this->controllers = array('startPayment', 'finish', 'exchange', 'payparts');
         if (property_exists($this, 'is_eu_compatible')) {
             $this->is_eu_compatible = 1;
         }
@@ -146,6 +146,39 @@ class PaynlPaymentMethods extends PaymentModule
         $this->context->controller->addCSS($this->_path . 'views/css/PAY_checkout.css');
         $this->context->controller->addJs($this->_path . 'views/js/fastcheckout.js');
         $this->context->controller->addCSS($this->_path . 'views/css/fastcheckout.css');
+
+        if (PaymentMethod::isPayPartsEnabled()) {
+            $phpSelf = $this->context->controller->php_self ?? '';
+            if ($phpSelf === 'order') {
+                $apiUrl = 'https://parts.pay.nl';
+                $languageIso = $this->context->language->iso_code ?? 'nl';
+                $language = in_array($languageIso, ['nl', 'en', 'de', 'fr'], true) ? $languageIso : 'nl';
+                $countryIso = 'NL';
+                if (!empty($this->context->cart->id_address_invoice)) {
+                    $invoiceAddress = new Address((int)$this->context->cart->id_address_invoice);
+                    $country = new Country((int)$invoiceAddress->id_country);
+                    if (!empty($country->iso_code)) {
+                        $countryIso = strtoupper($country->iso_code);
+                    }
+                }
+
+                Media::addJsDef([
+                    'paynlPayParts' => [
+                        'paymentOptionId' => PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                        'sessionUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'session'], true),
+                        'orderUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'createOrder'], true),
+                        'linkUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'linkTransaction'], true),
+                        'apiUrl' => $apiUrl,
+                        'language' => $language,
+                        'country' => in_array($countryIso, ['NL', 'BE'], true) ? $countryIso : 'DEFAULT',
+                        'debugMode' => (bool)PayHelper::isTestMode(),
+                        'sdkUrl' => $apiUrl . '/sdk/payparts-sdk.js',
+                    ],
+                ]);
+
+                $this->context->controller->addJs($this->_path . 'views/js/payparts.js');
+            }
+        }
 
         $paymentMethodSettings = PaymentMethod::getPaymentMethodSettings(PaymentMethod::METHOD_IDEAL);
         if (isset($paymentMethodSettings->fastcheckout_modal) && $paymentMethodSettings->fastcheckout_modal == 1) {
@@ -957,7 +990,21 @@ class PaynlPaymentMethods extends PaymentModule
 
             if (!$payOrder->isRefundedFully() && ($payOrder->isPaid() || $payOrder->isAuthorized())) {
                 $dbTransaction = Transaction::get($transactionId);
-                $dbTransactionId = $dbTransaction['payment_option_id'];
+                if (empty($dbTransaction) && !empty($cartId)) {
+                    Transaction::updateTransactionIdByCartId($cartId, $transactionId);
+                    $dbTransaction = Transaction::get($transactionId);
+                    if (empty($dbTransaction)) {
+                        Transaction::addTransaction(
+                            $transactionId,
+                            $cartId,
+                            $cart->id_customer,
+                            $profileId ?: PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                            $amountPaid
+                        );
+                        $dbTransaction = Transaction::get($transactionId);
+                    }
+                }
+                $dbTransactionId = $dbTransaction['payment_option_id'] ?? null;
                 if ($profileId != $dbTransactionId && Configuration::get('PAYNL_AUTO_FOLLOW_PAYMENT_METHOD')) {
                     Transaction::updatePaymentMethod($transactionId, paymentOptionId: $profileId);
                     $paymentMethodName = PaymentMethod::getName($transactionId, $profileId);
@@ -999,6 +1046,18 @@ class PaynlPaymentMethods extends PaymentModule
 
                     $orderId = Order::getIdByCartId($cartId);
                     $order = new Order($orderId);
+
+                    if (empty(Transaction::get($transactionId))) {
+                        if (!Transaction::updateTransactionIdByCartId($cartId, $transactionId)) {
+                            Transaction::addTransaction(
+                                $transactionId,
+                                $cartId,
+                                $cart->id_customer,
+                                $profileId ?: PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                                $amountPaid
+                            );
+                        }
+                    }
 
                     if (count($payPayments) > 1) {
                         $totalRegistered = $this->processingHelper->registerPayments($order, $transactionId, $payPayments, $paymentMethodName, $amountPaid);
@@ -1828,6 +1887,7 @@ class PaynlPaymentMethods extends PaymentModule
           'showExternalLogoList' => [PaymentMethod::METHOD_GIVACARD],
           'showCreateOrderOnList' => [PaymentMethod::METHOD_PAYPAL],
           'showFastcheckoutOptionsIdeal' => [PaymentMethod::METHOD_IDEAL],
+          'showPayPartsOptions' => [PaymentMethod::METHOD_CREDITCARDS_GROUPED],
           'showCreateOrderOnList' => [PaymentMethod::METHOD_PAYPAL],
           'showPaymentLocationList' => [PaymentMethod::METHOD_INSTORE, PaymentMethod::METHOD_PIN]
         ));
