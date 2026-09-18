@@ -169,14 +169,14 @@
             },
             onSubmit: function (event) {
                 if (payPartsReferenceAdded) {
-                    event.resolve({ reference: String(payPartsReference) });
+                    event.resolve({reference: String(payPartsReference)});
                     return;
                 }
 
                 $.ajax({
                     url: config.orderUrl,
                     type: 'POST',
-                    data: { sessionId: payPartsSessionId },
+                    data: {sessionId: payPartsSessionId},
                     dataType: 'json'
                 }).done(function (data) {
                     if (!data || !data.success || !data.reference) {
@@ -186,7 +186,7 @@
 
                     payPartsReference = data.reference;
                     payPartsReferenceAdded = true;
-                    event.resolve({ reference: String(payPartsReference) });
+                    event.resolve({reference: String(payPartsReference)});
                 }).fail(function () {
                     event.reject(new Error('Order creation failed'));
                 });

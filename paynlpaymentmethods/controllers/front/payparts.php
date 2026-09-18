@@ -8,12 +8,11 @@ use PaynlPaymentMethods\PrestaShop\Helpers\AddressHelper;
 class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontController
 {
     /**
-     * @see FrontController::postProcess()
      * @return void
      */
     public function postProcess()
     {
-        $action = (string) Tools::getValue('action');
+        $action = (string)Tools::getValue('action');
 
         if ($action === 'session') {
             $this->createSession();
@@ -49,22 +48,22 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 throw new Exception('PayParts is not available.');
             }
 
-            $secret = isset($settings->payparts_secret) ? trim((string) $settings->payparts_secret) : '';
+            $secret = isset($settings->payparts_secret) ? trim((string)$settings->payparts_secret) : '';
             if ($secret === '') {
                 throw new Exception('PayParts secret is not configured.');
             }
 
-            $serviceId = trim((string) Configuration::get('PAYNL_SERVICE_ID'));
+            $serviceId = trim((string)Configuration::get('PAYNL_SERVICE_ID'));
             if ($serviceId === '') {
                 throw new Exception('Sales Location is not configured.');
             }
 
-            $currency = new Currency((int) $cart->id_currency);
-            $customer = new Customer((int) $cart->id_customer);
-            $invoiceAddress = new Address((int) $cart->id_address_invoice);
-            $deliveryAddress = new Address((int) $cart->id_address_delivery);
-            $invoiceCountry = new Country((int) $invoiceAddress->id_country);
-            $deliveryCountry = new Country((int) $deliveryAddress->id_country);
+            $currency = new Currency((int)$cart->id_currency);
+            $customer = new Customer((int)$cart->id_customer);
+            $invoiceAddress = new Address((int)$cart->id_address_invoice);
+            $deliveryAddress = new Address((int)$cart->id_address_delivery);
+            $invoiceCountry = new Country((int)$invoiceAddress->id_country);
+            $deliveryCountry = new Country((int)$deliveryAddress->id_country);
 
             $invoiceStreet = paynl_split_address(trim($invoiceAddress->address1 . ' ' . $invoiceAddress->address2));
             $deliveryStreet = paynl_split_address(trim($deliveryAddress->address1 . ' ' . $deliveryAddress->address2));
@@ -76,20 +75,20 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             $returnUrl = $this->context->link->getModuleLink($this->module->name, 'finish', [], true);
             $exchangeUrl = $this->context->link->getModuleLink($this->module->name, 'exchange', [], true);
 
-            $totalCents = (int) round($cart->getOrderTotal(true, Cart::BOTH) * 100);
+            $totalCents = (int)round($cart->getOrderTotal(true, Cart::BOTH) * 100);
             if ($totalCents < 1) {
                 throw new Exception('Cart total must be greater than 0');
             }
 
-            $phone = trim((string) ($invoiceAddress->phone ?: $invoiceAddress->phone_mobile));
+            $phone = trim((string)($invoiceAddress->phone ?: $invoiceAddress->phone_mobile));
             $locale = $payCustomer->getLocale() ?: 'nl_NL';
             $locale = str_replace('-', '_', $locale);
 
             $customerPayload = [
                 'locale' => $locale,
-                'firstName' => (string) $invoiceAddress->firstname,
-                'lastName' => (string) $invoiceAddress->lastname,
-                'email' => (string) $customer->email,
+                'firstName' => (string)$invoiceAddress->firstname,
+                'lastName' => (string)$invoiceAddress->lastname,
+                'email' => (string)$customer->email,
             ];
             if ($phone !== '') {
                 $customerPayload['phone'] = $phone;
@@ -100,17 +99,17 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 'exchangeUrl' => $exchangeUrl,
                 'amount' => [
                     'value' => $totalCents,
-                    'currency' => (string) $currency->iso_code,
+                    'currency' => (string)$currency->iso_code,
                 ],
                 'description' => 'Credit Card Order ' . $cart->id,
-                'reference' => (string) $cart->id,
+                'reference' => (string)$cart->id,
                 'expire' => gmdate('Y-m-d\TH:i:s\Z', strtotime('+1 hour')),
                 'customer' => $customerPayload,
                 'order' => [
-                    'countryCode' => (string) $invoiceCountry->iso_code,
+                    'countryCode' => (string)$invoiceCountry->iso_code,
                     'deliveryAddress' => $this->buildAddressPayload($deliveryAddress, $deliveryStreet, $deliveryCountry),
                     'invoiceAddress' => $this->buildAddressPayload($invoiceAddress, $invoiceStreet, $invoiceCountry),
-                    'products' => $this->getProducts($cart, (string) $currency->iso_code),
+                    'products' => $this->getProducts($cart, (string)$currency->iso_code),
                 ],
             ];
 
@@ -143,20 +142,20 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
      * @param Address $address
      * @param array $streetParts
      * @param Country $country
-     * @return array
+     * @return string[]
      */
     private function buildAddressPayload(Address $address, array $streetParts, Country $country): array
     {
         $payload = [
-            'firstName' => (string) $address->firstname,
-            'lastName' => (string) $address->lastname,
-            'street' => (string) ($streetParts['street'] ?: $address->address1),
-            'zipCode' => (string) $address->postcode,
-            'city' => (string) $address->city,
-            'country' => (string) $country->iso_code,
+            'firstName' => (string)$address->firstname,
+            'lastName' => (string)$address->lastname,
+            'street' => (string)($streetParts['street'] ?: $address->address1),
+            'zipCode' => (string)$address->postcode,
+            'city' => (string)$address->city,
+            'country' => (string)$country->iso_code,
         ];
 
-        $streetNumber = trim((string) ($streetParts['number'] ?? ''));
+        $streetNumber = trim((string)($streetParts['number'] ?? ''));
         if ($streetNumber !== '') {
             $payload['streetNumber'] = $streetNumber;
         }
@@ -179,7 +178,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 throw new Exception('Cart is incomplete');
             }
 
-            $sessionId = (string) Tools::getValue('sessionId');
+            $sessionId = (string)Tools::getValue('sessionId');
             if ($sessionId === '') {
                 throw new Exception('Session id is required');
             }
@@ -210,7 +209,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
 
             $this->returnJson([
                 'success' => true,
-                'reference' => (string) $cart->id,
+                'reference' => (string)$cart->id,
             ]);
         } catch (Throwable $e) {
             (new PayHelper())->payLog('paypartsCreateOrder', $e->getMessage(), $this->context->cart->id ?? null);
@@ -219,15 +218,13 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
     }
 
     /**
-     * Replace PayParts session UUID with the real Pay. order id.
-     *
      * @return void
      */
     private function linkTransaction(): void
     {
         try {
-            $sessionId = (string) Tools::getValue('sessionId');
-            $payOrderId = (string) Tools::getValue('orderId');
+            $sessionId = (string)Tools::getValue('sessionId');
+            $payOrderId = (string)Tools::getValue('orderId');
             if ($sessionId === '' || $payOrderId === '') {
                 throw new Exception('sessionId and orderId are required');
             }
@@ -269,17 +266,17 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
         $products = [];
 
         foreach ($cart->getProducts(true) as $index => $product) {
-            $qty = max(1, (int) $product['cart_quantity']);
-            $priceInc = (float) $product['price_wt'];
-            $priceEx = (float) $product['price'];
+            $qty = max(1, (int)$product['cart_quantity']);
+            $priceInc = (float)$product['price_wt'];
+            $priceEx = (float)$product['price'];
             $vatPercentage = $priceEx > 0 ? round((($priceInc - $priceEx) / $priceEx) * 100, 2) : 0;
 
             $products[] = [
-                'id' => empty($product['id_product']) ? 'p' . $index : (string) $product['id_product'],
-                'description' => (string) $product['name'],
+                'id' => empty($product['id_product']) ? 'p' . $index : (string)$product['id_product'],
+                'description' => (string)$product['name'],
                 'quantity' => $qty,
                 'price' => [
-                    'value' => (int) round($priceInc * 100),
+                    'value' => (int)round($priceInc * 100),
                     'currency' => $currencyIso,
                 ],
                 'vatPercentage' => $vatPercentage,
@@ -290,17 +287,17 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
         $cartDetails = $cart->getSummaryDetails();
         $discounts = $cartDetails['discounts'] ?? [];
         foreach ($discounts as $discount) {
-            $discountValue = !empty($discount['value_real']) ? (float) $discount['value_real'] : 0;
+            $discountValue = !empty($discount['value_real']) ? (float)$discount['value_real'] : 0;
             if ($discountValue <= 0) {
                 continue;
             }
 
             $products[] = [
-                'id' => (string) ($discount['code'] ?? 'discount'),
-                'description' => (string) ($discount['description'] ?? $discount['code'] ?? 'DISCOUNT'),
+                'id' => (string)($discount['code'] ?? 'discount'),
+                'description' => (string)($discount['description'] ?? $discount['code'] ?? 'DISCOUNT'),
                 'quantity' => 1,
                 'price' => [
-                    'value' => (int) round($discountValue * 100),
+                    'value' => (int)round($discountValue * 100),
                     'currency' => $currencyIso,
                 ],
                 'vatPercentage' => 0,
@@ -308,9 +305,9 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             ];
         }
 
-        $shippingInc = (float) $cart->getTotalShippingCost(null, true);
+        $shippingInc = (float)$cart->getTotalShippingCost(null, true);
         if ($shippingInc > 0) {
-            $shippingEx = (float) $cart->getTotalShippingCost(null, false);
+            $shippingEx = (float)$cart->getTotalShippingCost(null, false);
             $vatPercentage = $shippingEx > 0 ? round((($shippingInc - $shippingEx) / $shippingEx) * 100) : 0;
 
             $products[] = [
@@ -318,7 +315,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 'description' => 'Shipping',
                 'quantity' => 1,
                 'price' => [
-                    'value' => (int) round($shippingInc * 100),
+                    'value' => (int)round($shippingInc * 100),
                     'currency' => $currencyIso,
                 ],
                 'vatPercentage' => $vatPercentage,
@@ -335,6 +332,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
      * @param string $secret
      * @param array $data
      * @return string
+     * @throws Exception
      */
     private function requestSessionStart(string $apiUrl, string $serviceId, string $secret, array $data): string
     {
@@ -354,7 +352,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             throw new Exception('cURL Error: ' . $error);
         }
 
-        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
         if ($httpCode < 200 || $httpCode >= 300) {
