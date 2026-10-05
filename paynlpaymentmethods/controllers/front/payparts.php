@@ -223,27 +223,39 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
     private function linkTransaction(): void
     {
         try {
+            $cart = $this->context->cart;
             $sessionId = (string)Tools::getValue('sessionId');
             $payOrderId = (string)Tools::getValue('orderId');
-            if ($sessionId === '' || $payOrderId === '') {
+
+            if (!$cart || !$cart->id || $sessionId === '' || $payOrderId === '') {
                 throw new Exception('sessionId and orderId are required');
             }
 
-            if (!Transaction::get($sessionId) && empty(Transaction::get($payOrderId))) {
-                $cart = $this->context->cart;
-                if ($cart && $cart->id) {
-                    Transaction::addTransaction(
-                        $payOrderId,
-                        $cart->id,
-                        $cart->id_customer,
-                        PaymentMethod::METHOD_CREDITCARDS_GROUPED,
-                        $cart->getOrderTotal()
-                    );
-                } else {
-                    throw new Exception('Transaction not found');
-                }
-            } else {
-                Transaction::updateTransactionId($sessionId, $payOrderId);
+            $transaction = Transaction::get($sessionId) ?: Transaction::get($payOrderId);
+            $storedId = (string)($transaction['transaction_id'] ?? '');
+
+            try {
+                $payOrder = $this->module->getPayOrder($payOrderId);
+                $orderUuid = $payOrder->getUuid() !== '' ? $payOrder->getUuid() : $payOrder->getId();
+            } catch (Throwable $e) {
+                $payOrder = null;
+                $orderUuid = '';
+            }
+
+            if (empty($transaction)
+                || $payOrder === null
+                || (int)$transaction['cart_id'] !== (int)$cart->id
+                || (int)$transaction['customer_id'] !== (int)$cart->id_customer
+                || (int)$transaction['payment_option_id'] !== PaymentMethod::METHOD_CREDITCARDS_GROUPED
+                || $orderUuid !== $sessionId
+                || (string)$payOrder->getReference() !== (string)$cart->id
+                || ($storedId !== $sessionId && $storedId !== $payOrderId)
+            ) {
+                throw new Exception('Transaction not found');
+            }
+
+            if ($storedId !== $payOrderId && !Transaction::updateTransactionId($storedId, $payOrderId)) {
+                throw new Exception('Failed to link transaction');
             }
 
             $this->returnJson([

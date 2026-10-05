@@ -43,7 +43,7 @@
     {/if}
     {if !empty($description)}
         <div class="paynl_payment_description">
-            {{$description}}
+            {$description|escape:'html'}
         </div>
     {/if}
 </form>
