@@ -288,17 +288,11 @@
             submitPayParts(e);
         }, true);
 
-        $(document).on('submit', 'form.paynl-payparts, #pay-with-payment-option-form form.paynl, form.js-payment-option-form', function (e) {
-            if (!isPayPartsMethodSelected() && !$(this).hasClass('paynl-payparts')) {
+        $(document).on('submit', 'form.paynl-payparts, form.js-payment-option-form', function (e) {
+            if (!$(this).hasClass('paynl-payparts') && !isPayPartsMethodSelected()) {
                 return;
             }
 
-            if ($(this).hasClass('paynl-payparts') || isPayPartsMethodSelected()) {
-                return submitPayParts(e);
-            }
-        });
-
-        $(document).on('submit', 'form.paynl-payparts', function (e) {
             return submitPayParts(e);
         });
     }
@@ -308,8 +302,11 @@
             return;
         }
 
-        initSession(false);
         bindPlaceOrderIntercept();
+
+        if (isPayPartsMethodSelected()) {
+            initSession(false);
+        }
 
         $(document).on('change', 'input[name="payment-option"]', function () {
             if (isPayPartsMethodSelected()) {
