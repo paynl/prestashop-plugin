@@ -1552,17 +1552,23 @@ class PaynlPaymentMethods extends PaymentModule
         $collectionProducts = new PayNL\Sdk\Model\Products();
 
         foreach ($cart->getProducts(true) as $product) {
+            // The catalog rate can remain non-zero when VAT is reverse-charged.
+            // Use the tax actually applied to the discounted cart unit price.
+            $vatPercentage = paynl_calc_vat_percentage(
+                (float)$product['price_wt'],
+                (float)$product['price_wt'] - (float)$product['price']
+            );
             $collectionProducts->addProduct(
-              new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $product['rate'])
+              new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $vatPercentage)
             );
         }
 
         $shippingCost_wt = $cart->getTotalShippingCost();
         $shippingCost = $cart->getTotalShippingCost(null, false);
 
-        $vatClass = paynl_determine_vat_class($shippingCost_wt, ($shippingCost_wt - $shippingCost));
+        $vatPercentage = paynl_calc_vat_percentage($shippingCost_wt, ($shippingCost_wt - $shippingCost));
 
-        $collectionProducts->addProduct(new PayProduct('shipping', $this->l('Shipping costs'), $shippingCost_wt, 'EUR', PayProduct::TYPE_SHIPPING, 1, $vatClass));
+        $collectionProducts->addProduct(new PayProduct('shipping', $this->l('Shipping costs'), $shippingCost_wt, 'EUR', PayProduct::TYPE_SHIPPING, 1, null, $vatPercentage));
 
         $free_shipping_coupon_applied = false;
         $cartDetails = $cart->GetSummaryDetails();
@@ -1571,16 +1577,16 @@ class PaynlPaymentMethods extends PaymentModule
         foreach ($discounts as $dId => $discount) {
             if ((!empty($discount['reduction_amount']) && $discount['reduction_amount'] > 0) || (!empty($discount['reduction_percent']) && $discount['reduction_percent'] > 0) || (!empty($discount['free_shipping']) && $discount['free_shipping'] === 1 && $free_shipping_coupon_applied === false)) {
                 $discountValue = !empty($discount['value_real']) ? $discount['value_real'] : 0;
-                $discountTax = !empty($discount['value_tax_exc']) ? $discount['value_tax_exc'] : 0;
+                $discountValueExclTax = !empty($discount['value_tax_exc']) ? $discount['value_tax_exc'] : 0;
                 if ($discount['free_shipping'] === 1 && $free_shipping_coupon_applied === true) {
                     $discountValue -= $shippingCost_wt;
-                    $discountTax -= $shippingCost;
+                    $discountValueExclTax -= $shippingCost;
                 }
                 if ($discountValue > 0) {
-                    $vatClass = paynl_determine_vat_class($discountValue, $discountTax);
+                    $vatPercentage = paynl_calc_vat_percentage($discountValue, $discountValue - $discountValueExclTax);
                     $desc = !empty($discount['description']) ? $discount['description'] : 'DISCOUNT';
                     $collectionProducts->addProduct(
-                        new PayProduct(trim(substr('D' . ($dId + 1) .  $discount['code'], 0, 25)), $desc, -$discountValue, 'EUR', PayProduct::TYPE_DISCOUNT, 1, $vatClass)
+                        new PayProduct(trim(substr('D' . ($dId + 1) .  $discount['code'], 0, 25)), $desc, -$discountValue, 'EUR', PayProduct::TYPE_DISCOUNT, 1, null, $vatPercentage)
                     );
                     if ($discount['free_shipping'] === 1) {
                         $free_shipping_coupon_applied = true;
