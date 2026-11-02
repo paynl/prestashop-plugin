@@ -1552,8 +1552,6 @@ class PaynlPaymentMethods extends PaymentModule
         $collectionProducts = new PayNL\Sdk\Model\Products();
 
         foreach ($cart->getProducts(true) as $product) {
-            // The catalog rate can remain non-zero when VAT is reverse-charged.
-            // Use the tax actually applied to the discounted cart unit price.
             $vatPercentage = paynl_calc_vat_percentage(
                 (float)$product['price_wt'],
                 (float)$product['price_wt'] - (float)$product['price']
