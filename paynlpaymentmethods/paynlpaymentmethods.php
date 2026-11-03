@@ -1701,6 +1701,10 @@ class PaynlPaymentMethods extends PaymentModule
             $this->adminDisplayWarning($e->getMessage());
         }
 
+        if ($payMethods === false) {
+            return $processingHtml . $this->renderAccountSettingsForm();
+        }
+
         return $processingHtml . $this->renderAccountSettingsForm() . $this->renderPaymentMethodsForm() . $this->renderFeatureRequest();
     }
 
