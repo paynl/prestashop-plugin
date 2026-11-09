@@ -273,6 +273,43 @@
                                 </div>
                             {/if}
 
+                            {if in_array($paymentmethod->id, $showPayPartsOptions)}
+                                {assign var=payparts value=0}
+                                {if isset($paymentmethod->payparts)}
+                                    {assign var=payparts value=$paymentmethod->payparts}
+                                {/if}
+                                {assign var=payparts_secret value=''}
+                                {if isset($paymentmethod->payparts_secret)}
+                                    {assign var=payparts_secret value=$paymentmethod->payparts_secret}
+                                {/if}
+
+                                <div class="form-group">
+                                    <label class="control-label col-lg-3 align-right" style="font-size: 25px; margin-top: 25px;">{l s='PayParts' mod='paynlpaymentmethods'}</label>
+                                    <div class="col-lg-9" style="height:80px;">
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="control-label col-lg-3 align-right">{l s="PayParts" mod='paynlpaymentmethods'}<div class="tooltipPAY tooltipPAYsettings tooltipPAYdropdown">?<span class="tooltipPAYtext">{l s="Show the PayParts credit card form in checkout." mod='paynlpaymentmethods'}</span></div></label>
+                                    <div class="col-lg-9">
+                                        <span class="paynl_switch enabledSwitch blue switch {if $payparts}checked{/if}"><small></small><input type="checkbox" value="{$payparts}" name="payparts" {if $payparts}checked="checked"{/if} style="display:none;"/><span class="switch-text"> </span></span>
+                                        <p class="help-block">
+                                            {l s='Show the PayParts credit card in checkout.' mod='paynlpaymentmethods'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="control-label col-lg-3 align-right">{l s="Secret *" mod='paynlpaymentmethods'}<div class="tooltipPAY tooltipPAYsettings tooltipPAYdropdown">?<span class="tooltipPAYtext">{l s="The Secret connected to your Sales Location." mod='paynlpaymentmethods'}</span></div></label>
+                                    <div class="col-lg-9">
+                                        <input type="text" value="{$payparts_secret}" name="payparts_secret">
+                                        <p class="help-block">
+                                            {l s='The Secret connected to your Sales Location.' mod='paynlpaymentmethods'}
+                                        </p>
+                                    </div>
+                                </div>
+                            {/if}
+
                             {if in_array($paymentmethod->id, $showExternalLogoList)}
                                 <div class="form-group">
                                     <label class="control-label col-lg-3 align-right">{l s='External logo' mod='paynlpaymentmethods'}</label>

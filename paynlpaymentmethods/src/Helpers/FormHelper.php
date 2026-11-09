@@ -509,8 +509,11 @@ class FormHelper
 
         $context = $module->getContext();
 
+        $payPartsEnabled = (int) $payment_option_id === PaymentMethod::METHOD_CREDITCARDS_GROUPED && PaymentMethod::isPayPartsEnabled($payment_option_id) ? 1 : 0;
+        $action = $payPartsEnabled ? '#' : $context->link->getModuleLink($module->name, 'startPayment', array(), true);
+
         $context->smarty->assign([
-            'action' => $context->link->getModuleLink($module->name, 'startPayment', array(), true),
+            'action' => $action,
             'payment_option_name' => $paymentOptionName ?? '',
             'payment_options' => $paymentOptions ?? [],
             'payment_option_id' => $payment_option_id,
@@ -520,6 +523,7 @@ class FormHelper
             'logoClass' => $logo ? '' : 'noLogo',
             'type' => $type,
             'payment_location' => $paymentLocation,
+            'payparts_enabled' => $payPartsEnabled,
         ]);
 
         return $context->smarty->fetch('module:paynlpaymentmethods/views/templates/front/Pay_payment_form.tpl');
