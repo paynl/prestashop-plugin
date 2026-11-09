@@ -56,7 +56,7 @@ class PaynlPaymentMethods extends PaymentModule
         $this->payConnection = new PayConnection();
         $this->name = 'paynlpaymentmethods';
         $this->tab = 'payments_gateways';
-        $this->version = '5.3.11';
+        $this->version = '5.4.1';
         $this->ps_versions_compliancy = array('min' => '8.0.0', 'max' => _PS_VERSION_);
         $this->author = 'Pay.';
         $this->controllers = array('startPayment', 'finish', 'exchange', 'payparts');
@@ -821,6 +821,8 @@ class PaynlPaymentMethods extends PaymentModule
         $trans['browserLanguage'] = $this->l('Automatic (Browser language)');
         $trans['selectPin'] = $this->l('Please select a pin-terminal');
         $trans['pin'] = $this->l('Pay safely via pin');
+        $trans['selectIssuer'] = $this->l('Please select your bank');
+        $trans['selectIssuerText'] = $this->l('Pay safely via your bank');
         $trans['payConnected'] = $this->l('Pay. successfully connected');
         $trans['payNotConnected'] = $this->l('Pay. not connected');
         $trans['expireTime'] = $this->l('Expire time');
@@ -974,6 +976,10 @@ class PaynlPaymentMethods extends PaymentModule
                 $transactionId = $payOrder->getOrderId();
                 $order = new Order($orderId);
 
+                if ((int) $order->current_state === (int) $this->statusRefund) {
+                    return new ExchangeResponse(true, 'Order already refunded | OrderReference: ' . $order->reference);
+                }
+
                 $this->updateOrderHistory($order->id, $this->statusRefund);
                 $this->helper->payLog('processRetourpin', $transactionId . ' - Connected to prestashop order: ' . $orderId);
 
@@ -982,6 +988,10 @@ class PaynlPaymentMethods extends PaymentModule
 
             if ($payOrder->isRefundedPartial()) {
                 return new ExchangeResponse(true, 'Partial refund received | OrderReference: ' . $order->reference);
+            }
+
+            if ($payOrder->isRefundedFully() && (int) $order->current_state === (int) $this->statusRefund) {
+                return new ExchangeResponse(true, 'Order already refunded | OrderReference: ' . $order->reference);
             }
 
             if ($order->hasBeenPaid() && !$payOrder->isRefundedFully()) {
@@ -1356,6 +1366,10 @@ class PaynlPaymentMethods extends PaymentModule
             $request->setTerminal($parameters['terminalCode']);
         }
 
+        if (!empty($parameters['issuerId'])) {
+            $request->setPaymentInputData(['issuerId' => $parameters['issuerId']]);
+        }
+
         if (Configuration::get('PAYNL_EXPIRE_TIME') && (int)Configuration::get('PAYNL_EXPIRE_TIME') > 0) {
             $request->setExpire($this->setExpireTime(Configuration::get('PAYNL_EXPIRE_TIME')));
         }
@@ -1407,6 +1421,7 @@ class PaynlPaymentMethods extends PaymentModule
         $orderPayment->amount = $cart->getOrderTotal();
         $orderPayment->transaction_id = $payTransactionId;
         $orderPayment->id_currency = $cart->id_currency;
+        $orderPayment->conversion_rate = (float) $order->conversion_rate;
         $orderPayment->save();
     }
 
@@ -1433,6 +1448,7 @@ class PaynlPaymentMethods extends PaymentModule
 
             Configuration::updateValue('PAYNL_CORES', json_encode(['dateSaved' => date('Y-m-d'), 'cores' => $service->getCores()]));
             Configuration::updateValue('PAYNL_TERMINALS', json_encode(['dateSaved' => date('Y-m-d'), 'terminals' => $service->getTerminals()]));
+            Configuration::updateValue('PAYNL_ISSUERS', json_encode(['dateSaved' => date('Y-m-d'), 'issuers' => $service->getBanks()]));
         } catch (Exception $e) {
             return false;
         }
@@ -1611,8 +1627,12 @@ class PaynlPaymentMethods extends PaymentModule
         $collectionProducts = new PayNL\Sdk\Model\Products();
 
         foreach ($cart->getProducts(true) as $product) {
+            $context = Context::getContext();
+            $imageUrl = $context->link->getImageLink($product['link_rewrite'],$product['id_image'],'large_default') ?: null;
+            $productUrl = $context->link->getProductLink($product) ?: null;
+
             $collectionProducts->addProduct(
-              new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $product['rate'])
+              new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $product['rate'], $imageUrl, $productUrl)
             );
         }
 
@@ -1887,6 +1907,7 @@ class PaynlPaymentMethods extends PaymentModule
           'showExternalLogoList' => [PaymentMethod::METHOD_GIVACARD],
           'showCreateOrderOnList' => [PaymentMethod::METHOD_PAYPAL],
           'showFastcheckoutOptionsIdeal' => [PaymentMethod::METHOD_IDEAL],
+          'showIssuerSelection' => [PaymentMethod::METHOD_METJEBANK],
           'showPayPartsOptions' => [PaymentMethod::METHOD_CREDITCARDS_GROUPED],
           'showCreateOrderOnList' => [PaymentMethod::METHOD_PAYPAL],
           'showPaymentLocationList' => [PaymentMethod::METHOD_INSTORE, PaymentMethod::METHOD_PIN]

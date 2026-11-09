@@ -325,37 +325,36 @@
         },
         {
             "name": "paynl/php-sdk",
-            "version": "1.0.8",
-            "version_normalized": "1.0.8.0",
+            "version": "2.1.1",
+            "version_normalized": "2.1.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/paynl/php-sdk.git",
-                "reference": "9a132cc3780e5f20f085b4df92735bad53cf365f"
+                "reference": "c44c3615aa8ee9456cc141c5b0894b82e6947a04"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/paynl/php-sdk/zipball/9a132cc3780e5f20f085b4df92735bad53cf365f",
-                "reference": "9a132cc3780e5f20f085b4df92735bad53cf365f",
+                "url": "https://api.github.com/repos/paynl/php-sdk/zipball/c44c3615aa8ee9456cc141c5b0894b82e6947a04",
+                "reference": "c44c3615aa8ee9456cc141c5b0894b82e6947a04",
                 "shasum": ""
             },
             "require": {
                 "ext-curl": "*",
                 "ext-json": "*",
-                "guzzlehttp/guzzle": "^7",
+                "guzzlehttp/guzzle": "^7 || ^8",
                 "php": "^8.1",
                 "psr/container": "^2 || ^1",
                 "psr/http-message": "^2 || ^1"
             },
             "require-dev": {
                 "ext-simplexml": "*",
-                "phpmd/phpmd": "^2",
                 "phpstan/phpstan": "^2",
-                "phpunit/phpunit": "^11",
+                "phpunit/phpunit": "^10.5.20",
                 "roave/security-advisories": "dev-master",
-                "squizlabs/php_codesniffer": "^3",
-                "symfony/var-dumper": "^7"
+                "slevomat/coding-standard": "^8.22",
+                "squizlabs/php_codesniffer": "^3"
             },
-            "time": "2025-11-10T13:29:44+00:00",
+            "time": "2026-11-03T15:04:29+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -372,17 +371,22 @@
             "license": [
                 "MIT"
             ],
-            "description": "Software Development Kit for implementing Pay.'s API version 3",
+            "description": "Pay. API client library for PHP. Pay. is an all-in-one European PSP offering 50+ payment methods both online and instore.",
             "keywords": [
+                "Apple Pay",
                 "api",
-                "plugins",
-                "rest",
-                "sdk"
+                "bancontact",
+                "ideal",
+                "pay",
+                "payment",
+                "paynl",
+                "php",
+                "psp"
             ],
             "support": {
                 "email": "webshop@pay.nl",
                 "issues": "https://github.com/paynl/php-sdk/issues",
-                "source": "https://github.com/paynl/php-sdk/tree/v1.0.8"
+                "source": "https://github.com/paynl/php-sdk/tree/v2.1.1"
             },
             "install-path": "../paynl/php-sdk"
         },

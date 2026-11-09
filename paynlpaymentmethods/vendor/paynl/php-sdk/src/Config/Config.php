@@ -7,13 +7,13 @@ namespace PayNL\Sdk\Config;
 use Countable;
 use Iterator;
 use ArrayAccess;
+use PayNL\Sdk\Http\GuzzleClientFactoryInterface;
 
 /**
  * Class Config
  *
  * @package PayNL\Sdk
  *
- * @SuppressWarnings(PHPMD.TooManyPublicMethods)
  */
 class Config implements Countable, Iterator, ArrayAccess
 {
@@ -316,6 +316,16 @@ class Config implements Countable, Iterator, ArrayAccess
     }
 
     /**
+     * @param GuzzleClientFactoryInterface $factory
+     * @return $this
+     */
+    public function setGuzzleClientFactory(GuzzleClientFactoryInterface $factory): self
+    {
+        $this->data['guzzle_client_factory'] = $factory;
+        return $this;
+    }
+
+    /**
      * Set destination(core) url
      * @param string $url
      * @return $this
@@ -424,6 +434,24 @@ class Config implements Countable, Iterator, ArrayAccess
     {
         $this->data['useFileCaching'] = $caching;
         return $this;
+    }
+
+    /**
+     * @param integer $ttl Cache lifetime in seconds; zero disables caching.
+     * @return self
+     */
+    public function setServiceGetConfigCacheTtl(int $ttl): self
+    {
+        $this->data['serviceGetConfigCacheTtl'] = $ttl;
+        return $this;
+    }
+
+    /**
+     * @return integer
+     */
+    public function getServiceGetConfigCacheTtl(): int
+    {
+        return (int)($this->data['serviceGetConfigCacheTtl'] ?? 3600);
     }
 
     /**

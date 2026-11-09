@@ -9,16 +9,25 @@ use PayNL\Sdk\Model\Product;
 use PayNL\Sdk\Model\Request\OrderCreateRequest;
 use PayNL\Sdk\Exception\PayException;
 use PayNL\Sdk\Config\Config;
+use PayNL\Sdk\Model\Amount;
 
 $request = new OrderCreateRequest();
 $request->setServiceId($_REQUEST['slcode'] ?? '');
 $request->setDescription('Order ABC0123456789');
-$request->setAmount((float)($_REQUEST['amount'] ?? 5.3));
-$request->setCurrency('EUR');
+$request->setAmount((float)($_REQUEST['amount'] ?? 5.3))->setCurrency('EUR');
+
+# Or set the amount using one of the following ways:
+# $request->setAmount(new Amount(456, 'EUR'));
+# $request->setAmount(Amount::fromCents(567, 'EUR'));
+# $request->setAmount(Amount::fromFloat(6.78, 'EUR'));
+
 $request->setExpire(date('c', time() + 60));
 $request->setReturnurl($_REQUEST['returnUrl'] ?? 'https://yourdomain/finish.php');
 $request->setExchangeUrl($_REQUEST['exchangeUrl'] ?? 'https://yourdomain/exchange.php');
 $request->setPaymentMethodId((int)($_REQUEST['paymentMethodId'] ?? 10));
+if (is_string($_REQUEST['issuerId'] ?? null) && $_REQUEST['issuerId'] !== '') {
+    $request->setIssuerId($_REQUEST['issuerId']);
+}
 
 # Example for specifically setting PayPal data
 #$request->setPayPalOrderId('yourPayPalOrderId');
@@ -86,6 +95,9 @@ $product->setAmount(1);
 $product->setCurrency('EUR');
 $product->setQuantity(1);
 $product->setVatPercentage(0);
+# Optional product image and product page URLs
+$product->setImageUrl('https://shop.pay.nl/cdn/shop/files/A35_V3_1.jpg');
+$product->setProductUrl('https://shop.pay.nl/products/pax-a35-terminal');
 $products->addProduct($product);
 
 $order->setProducts($products);

@@ -21,25 +21,22 @@ use PayNL\Sdk\{
     Response\Response,
     Exception\InvalidArgumentException,
     Filter\FilterInterface,
+    Serialization\JsonMapper,
     Validator\ValidatorManagerAwareInterface,
     Validator\ValidatorManagerAwareTrait
 };
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
-use GuzzleHttp\Exception\RequestException;
-use PayNL\Sdk\Packages\Symfony\Serializer\Encoder\{
-    JsonEncoder,
-    XmlEncoder
-};
-use PayNL\Sdk\Packages\Symfony\Serializer\Exception\NotEncodableValueException;
+use GuzzleHttp\Psr7\Request as Psr7Request;
+use GuzzleHttp\Psr7\UriResolver;
+use GuzzleHttp\Psr7\Utils as Psr7Utils;
+use Psr\Http\Message\ResponseInterface as HttpResponseInterface;
 
 /**
  * Class AbstractRequest
  *
  * @package PayNL\Sdk\Request
  *
- * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
- * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 abstract class AbstractRequest implements
     RequestInterface,
@@ -419,28 +416,19 @@ abstract class AbstractRequest implements
      */
     private function encodeBody(mixed $body): string
     {
-        $encoder = new JsonEncoder();
-        $contentTypeHeader = 'application/json';
-        $context = [
-            'json_encode_options' => JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | ($this->isDebug() === true ? JSON_PRETTY_PRINT : 0),
-        ];
-
         if (true === $this->isFormat(static::FORMAT_XML)) {
-            $encoder = new XmlEncoder([
-                XmlEncoder::ROOT_NODE_NAME => static::XML_ROOT_NODE_NAME,
-            ]);
-            $contentTypeHeader = 'application/xml';
-            $context = [];
+            throw new RuntimeException('XML request serialization is not supported in SDK 2.0', 500);
         }
-        $this->setHeader(static::HEADER_CONTENT_TYPE, $contentTypeHeader);
 
-        return (string)$encoder->encode($body, $this->getFormat(), $context);
+        $this->setHeader(static::HEADER_CONTENT_TYPE, 'application/json');
+
+        return (new JsonMapper())->encode($body, $this->isDebug());
     }
 
     /**
      * @param Response $response
      *
-     * @throws RuntimeException when no HTTP client is set
+     * @throws RuntimeException When no HTTP client is set.
      *
      * @return void
      */
@@ -450,9 +438,16 @@ abstract class AbstractRequest implements
         $filters = $this->getFilters();
 
         $uri = trim($uri . '?' . implode('&', $filters), '?');
-        $url = $this->getOption('url');
+        $overrideUrl = $this->getOption('url');
+        $requestUrl = $uri;
 
         $this->dumpPreStringAdvanced($this->getBody(), 'Request body', 400);
+
+        $requestBody = '';
+        $curlRequest = '';
+        $rawBody = '';
+        $body = '';
+        $statusCode = 500;
 
         try {
             $guzzleClient = $this->getClient();
@@ -460,18 +455,19 @@ abstract class AbstractRequest implements
                 throw new RuntimeException('No HTTP client found', 500);
             }
 
-            if (!empty($url)) {
-                $guzzleConfig = $guzzleClient->getConfig();
-                # This also will override the version
-                $guzzleConfig['base_uri'] = $url;
-                $guzzleClient = new Client($guzzleConfig);
+            $requestOptions = [];
+            if (is_string($overrideUrl) && $overrideUrl !== '') {
+                $requestOptions['base_uri'] = $overrideUrl;
             }
             $requestBody = $this->getBody();
+            $method = strtoupper($this->getMethod());
 
-            # Create a Guzzle PSR 7 Request
-            $guzzleRequest = new \GuzzleHttp\Psr7\Request($this->getMethod(), $uri, $this->getHeaders(), $requestBody);
+            $guzzleRequest = new Psr7Request($method, $uri, $this->getHeaders(), $requestBody);
 
-            $curlRequest = 'curl -X ' . $this->getMethod() . ' ' . $guzzleClient->getConfig('base_uri') . $uri;
+            $baseUri = $requestOptions['base_uri'] ?? $guzzleClient->getConfig('base_uri');
+            $requestUrl = (string)UriResolver::resolve(Psr7Utils::uriFor($baseUri ?? ''), $guzzleRequest->getUri());
+
+            $curlRequest = 'curl -i -X ' . $method . ' ' . $requestUrl;
             foreach ($this->getHeaders() as $headerfield => $headervalue) {
                 $curlRequest .= ' -H "' . $headerfield . ': ' . $headervalue . '"';
             }
@@ -479,74 +475,46 @@ abstract class AbstractRequest implements
             $curlRequest .= empty($requestBody) ? '' : ' -d \'' . $requestBody . '\'';
 
             $this->dumpPreString($curlRequest, 'Curl request');
-            $this->dumpPreString(rtrim((string)$guzzleClient->getConfig('base_uri'), '/') . '/' . $guzzleRequest->getUri(), 'Requested URL');
+            $this->dumpPreString($requestUrl, 'Requested URL');
             $this->dumpPreString(implode(PHP_EOL, array_map(static function ($item, $key) {
                 return "{$key}: {$item}";
             }, $this->getHeaders(), array_keys($this->getHeaders()))), 'Headers');
 
-            $guzzleResponse = $guzzleClient->send($guzzleRequest);
-
+            $guzzleResponse = $guzzleClient->send($guzzleRequest, $requestOptions);
             $rawBody = $guzzleResponse->getBody()->getContents();
-
             $statusCode = $guzzleResponse->getStatusCode();
             $body = $rawBody;
-        } catch (RequestException $re) {
-            $errorMessages = '';
-            $rawBody = $re->getMessage();
-
-            if (true === method_exists($re, 'getResponse') && null !== $re->getResponse()) {
-                $guzzleExceptionBody = $re->getResponse()->getBody();
-                $size = $guzzleExceptionBody->isSeekable() === true ? (int)$guzzleExceptionBody->getSize() : 0;
-
-                if (0 < $size) {
-                    $content = $guzzleExceptionBody->read($size);
-                    $guzzleExceptionBody->rewind();
-
-                    $errorMessages = $content;
-                }
-
-                $rawBody = $errorMessages;
-            }
-
-            $statusCode = $re->getCode();
-            $body = '';
-            if ('' !== $errorMessages) {
-                $body = $this->getErrorsString($response->getFormat(), (int)$statusCode, $errorMessages);
-            }
         } catch (GuzzleException | ExceptionInterface $e) {
-            $statusCode = $e->getCode() ?? 500;
-            $rawBody = 'Error: ' . $e->getMessage() . ' (' . $statusCode . ')';
-            $body = $this->getErrorsString($response->getFormat(), (int)$statusCode, $rawBody);
+            $errorResponse = method_exists($e, 'getResponse') ? $e->getResponse() : null;
+            if ($errorResponse instanceof HttpResponseInterface) {
+                $statusCode = $errorResponse->getStatusCode();
+                $rawBody = (string)$errorResponse->getBody();
+                $body = $rawBody === '' ? '' : $this->getErrorsString($response->getFormat(), $statusCode, $rawBody);
+            } else {
+                $statusCode = $e->getCode() ?: 500;
+                $rawBody = 'Error: ' . $e->getMessage() . ' (' . $statusCode . ')';
+                $body = $this->getErrorsString($response->getFormat(), (int)$statusCode, $rawBody);
+            }
         }
 
         if (function_exists('displayPayRequest')) {
-            displayPayRequest($guzzleClient->getConfig('base_uri') . $uri, $requestBody, $rawBody, $curlRequest);
+            displayPayRequest($requestUrl, $requestBody, $rawBody, $curlRequest);
         }
 
         $response->setStatusCode($statusCode)->setRawBody($rawBody)->setBody($body);
     }
 
     /**
-     * @param string $responseFormat
+     * @param string  $responseFormat
      * @param integer $statusCode
-     * @param string $rawBody
+     * @param string  $rawBody
      *
      * @return string
      */
     private function getErrorsString(string $responseFormat, int $statusCode, string $rawBody): string
     {
-        $encoderClass = JsonEncoder::class;
         if (static::FORMAT_XML === $responseFormat) {
-            $encoderClass = XmlEncoder::class;
-        }
-
-        $encoder = new $encoderClass();
-        try {
-            $errors = $encoder->decode($rawBody, $responseFormat);
-        } catch (NotEncodableValueException $notEncodableValueException) {
-            $statusCode = $notEncodableValueException->getCode();
-            $rawBody = $notEncodableValueException->getMessage();
-            $errors = [];
+            throw new RuntimeException('XML response serialization is not supported in SDK 2.0', 500);
         }
 
         $errors = [
@@ -558,17 +526,14 @@ abstract class AbstractRequest implements
                 ]
             ]
         ];
-        // if given raw body already is Json return that
-        if (true === array_key_exists('errors', $errors)) {
-            // reformat the errors
-            $errors['errors'] = $this->flattenErrors($errors['errors']);
-        }
 
-        return (string)$encoder->encode($errors, $responseFormat);
+        $errors['errors'] = $this->flattenErrors($errors['errors']);
+
+        return (new JsonMapper())->encode($errors, $this->isDebug());
     }
 
     /**
-     * @param array $errors
+     * @param array  $errors
      * @param string $context
      *
      * @return array
@@ -596,7 +561,7 @@ abstract class AbstractRequest implements
      *
      * @param mixed $body
      *
-     * @throws RuntimeException when the body is an object and it's invalid
+     * @throws RuntimeException When the body is an object and it's invalid.
      *
      * @return void
      */

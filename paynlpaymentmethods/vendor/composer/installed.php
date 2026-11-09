@@ -47,9 +47,9 @@
             'dev_requirement' => false,
         ),
         'paynl/php-sdk' => array(
-            'pretty_version' => '1.0.8',
-            'version' => '1.0.8.0',
-            'reference' => '9a132cc3780e5f20f085b4df92735bad53cf365f',
+            'pretty_version' => '2.1.1',
+            'version' => '2.1.1.0',
+            'reference' => 'c44c3615aa8ee9456cc141c5b0894b82e6947a04',
             'type' => 'library',
             'install_path' => __DIR__ . '/../paynl/php-sdk',
             'aliases' => array(),

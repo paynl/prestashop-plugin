@@ -23,10 +23,11 @@ abstract class RequestData implements RequestDataInterface
     protected string $uri = '';
     protected string $methodType = 'GET';
     protected ?Config $config;
+    protected $bodyJson = null;
 
     /**
-     * @param string $mapperName Internal name of the call to make
-     * @param string $uri Path for API
+     * @param string $mapperName    Internal name of the call to make.
+     * @param string $uri           Path for API.
      * @param string $requestMethod Should be for example RequestInterface::METHOD_POST, RequestInterface::METHOD_GET, etc.
      */
     public function __construct(string $mapperName, string $uri, string $requestMethod = 'POST')
@@ -57,9 +58,17 @@ abstract class RequestData implements RequestDataInterface
         $this->application = $application;
     }
 
+    /**
+     * @param string|array $json
+     * @return void
+     */
+    public function setBody($json)
+    {
+        $this->bodyJson = $json;
+    }
 
     /**
-     * @return Config|null
+     * @return Config
      * @throws PayException
      */
     private function getConfig(): Config
@@ -94,7 +103,11 @@ abstract class RequestData implements RequestDataInterface
                 $this->application = Application::init($config);
             }
 
-            $response = $this->application->request($this)->run();
+            $app = $this->application->request($this);
+            if (!empty($this->bodyJson)) {
+                $app->setBody($this->bodyJson);
+            }
+            $response = $app->run();
         } catch (\Throwable $e) {
             throw (new PayException('Could not initiate API call:' . $e->getMessage(), 0, 0))
                 ->setFriendlyMessage(Text::getFriendlyMessage($e->getMessage()));
@@ -105,7 +118,7 @@ abstract class RequestData implements RequestDataInterface
             $jsonError = json_last_error();
 
             if (empty($jsonError) && !empty($jsonData)) {
-                $code = $jsonData['violations'][0]['code'] ?? 'PAY-0';
+                $code = $jsonData['violations'][0]['code'] ?? $jsonData['code'] ?? 'PAY-0';
                 $detail = $jsonData['detail'] ?? '';
                 $errorMessage = empty($detail) ? ($jsonData['title'] ?? '') : $detail;
                 $errorMessage = (empty($errorMessage) && !empty($jsonData['error'])) ? $jsonData['error'] : $errorMessage;
