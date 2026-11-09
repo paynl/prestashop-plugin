@@ -1568,8 +1568,12 @@ class PaynlPaymentMethods extends PaymentModule
         $collectionProducts = new PayNL\Sdk\Model\Products();
 
         foreach ($cart->getProducts(true) as $product) {
+            $context = Context::getContext();
+            $imageUrl = $context->link->getImageLink($product['link_rewrite'],$product['id_image'],'large_default') ?: null;
+            $productUrl = $context->link->getProductLink($product) ?: null;
+
             $collectionProducts->addProduct(
-              new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $product['rate'])
+              new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $product['rate'], $imageUrl, $productUrl)
             );
         }
 
