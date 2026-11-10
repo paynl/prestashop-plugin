@@ -296,7 +296,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             $qty = max(1, (int)$product['cart_quantity']);
             $priceInc = (float)$product['price_wt'];
             $priceEx = (float)$product['price'];
-            $vatPercentage = $priceEx > 0 ? round((($priceInc - $priceEx) / $priceEx) * 100, 2) : 0;
+            $vatPercentage = $priceEx > 0 ? (int)round((($priceInc - $priceEx) / $priceEx) * 100) : 0;
 
             $payProduct = new Product();
             $payProduct->setId(empty($product['id_product']) ? 'p' . $index : (string)$product['id_product']);
