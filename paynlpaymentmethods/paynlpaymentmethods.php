@@ -165,6 +165,7 @@ class PaynlPaymentMethods extends PaymentModule
                 Media::addJsDef([
                     'paynlPayParts' => [
                         'paymentOptionId' => PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                        'csrfToken' => PayHelper::getPayPartsCsrfToken(),
                         'sessionUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'session'], true),
                         'orderUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'createOrder'], true),
                         'linkUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'linkTransaction'], true),

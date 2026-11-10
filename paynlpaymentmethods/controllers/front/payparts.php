@@ -1,5 +1,12 @@
 <?php
 
+use PayNL\Sdk\Config\Config;
+use PayNL\Sdk\Model\Address as PayAddress;
+use PayNL\Sdk\Model\Amount;
+use PayNL\Sdk\Model\Customer as PayCustomer;
+use PayNL\Sdk\Model\Order as PayOrder;
+use PayNL\Sdk\Model\Product;
+use PayNL\Sdk\Model\Request\PayPartsSessionCreateRequest;
 use PaynlPaymentMethods\PrestaShop\PayHelper;
 use PaynlPaymentMethods\PrestaShop\PaymentMethod;
 use PaynlPaymentMethods\PrestaShop\Transaction;
@@ -12,6 +19,18 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
      */
     public function postProcess()
     {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            header('Allow: POST');
+            http_response_code(405);
+            $this->returnJson(['success' => false, 'error' => 'POST required']);
+        }
+
+        $csrfToken = $_POST['csrf_token'] ?? null;
+        if (!is_string($csrfToken) || !hash_equals(PayHelper::getPayPartsCsrfToken(), $csrfToken)) {
+            http_response_code(403);
+            $this->returnJson(['success' => false, 'error' => 'Invalid CSRF token']);
+        }
+
         $action = (string)Tools::getValue('action');
 
         if ($action === 'session') {
@@ -71,7 +90,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             $addressHelper = new AddressHelper();
             $payCustomer = $addressHelper->getCustomer($cart, $this->module);
 
-            $apiUrl = 'https://parts.pay.nl';
+            $apiUrl = PayPartsSessionCreateRequest::API_URL;
             $returnUrl = $this->context->link->getModuleLink($this->module->name, 'finish', [], true);
             $exchangeUrl = $this->context->link->getModuleLink($this->module->name, 'exchange', [], true);
 
@@ -84,47 +103,46 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             $locale = $payCustomer->getLocale() ?: 'nl_NL';
             $locale = str_replace('-', '_', $locale);
 
-            $customerPayload = [
-                'locale' => $locale,
-                'firstName' => (string)$invoiceAddress->firstname,
-                'lastName' => (string)$invoiceAddress->lastname,
-                'email' => (string)$customer->email,
-            ];
+            $sessionCustomer = new PayCustomer();
+            $sessionCustomer->setLocale($locale);
+            $sessionCustomer->setFirstName((string)$invoiceAddress->firstname);
+            $sessionCustomer->setLastName((string)$invoiceAddress->lastname);
+            $sessionCustomer->setEmail((string)$customer->email);
             if ($phone !== '') {
-                $customerPayload['phone'] = $phone;
+                $sessionCustomer->setPhone($phone);
             }
 
-            $data = [
-                'returnUrl' => $returnUrl,
-                'exchangeUrl' => $exchangeUrl,
-                'amount' => [
-                    'value' => $totalCents,
-                    'currency' => (string)$currency->iso_code,
-                ],
-                'description' => 'Credit Card Order ' . $cart->id,
-                'reference' => (string)$cart->id,
-                'expire' => gmdate('Y-m-d\TH:i:s\Z', strtotime('+1 hour')),
-                'customer' => $customerPayload,
-                'order' => [
-                    'countryCode' => (string)$invoiceCountry->iso_code,
-                    'deliveryAddress' => $this->buildAddressPayload($deliveryAddress, $deliveryStreet, $deliveryCountry),
-                    'invoiceAddress' => $this->buildAddressPayload($invoiceAddress, $invoiceStreet, $invoiceCountry),
-                    'products' => $this->getProducts($cart, (string)$currency->iso_code),
-                ],
-            ];
-
-            $response = $this->requestSessionStart($apiUrl, $serviceId, $secret, $data);
-            $result = json_decode($response, true);
-
-            if (!is_array($result) || empty($result['sessionToken']) || empty($result['sessionId'])) {
-                throw new Exception('Invalid PayParts session response: ' . $response);
+            $order = new PayOrder();
+            $order->setCountryCode((string)$invoiceCountry->iso_code);
+            $order->setDeliveryAddress($this->buildAddress($deliveryAddress, $deliveryStreet, $deliveryCountry));
+            $order->setInvoiceAddress($this->buildAddress($invoiceAddress, $invoiceStreet, $invoiceCountry));
+            foreach ($this->getProducts($cart, (string)$currency->iso_code) as $product) {
+                $order->addProduct($product);
             }
+
+            $config = new Config();
+            $config->setUsername($serviceId);
+            $config->setPassword($secret);
+
+            $request = new PayPartsSessionCreateRequest();
+            $request->setConfig($config);
+            $request->setReturnUrl($returnUrl);
+            $request->setExchangeUrl($exchangeUrl);
+            $request->setAmount(Amount::fromCents($totalCents, (string)$currency->iso_code));
+            $request->setDescription('Credit Card Order ' . $cart->id);
+            $request->setReference((string)$cart->id);
+            $request->setExpire(gmdate('Y-m-d\TH:i:s\Z', strtotime('+1 hour')));
+            $request->setCustomer($sessionCustomer);
+            $request->setOrder($order);
+
+            $data = $request->getBodyParameters();
+            $response = $request->start();
+            PayHelper::storePayPartsSession($cart, $response->getSessionId());
 
             $this->returnJson([
                 'success' => true,
                 'data' => [
-                    'sessionToken' => $result['sessionToken'],
-                    'sessionId' => $result['sessionId'],
+                    'sessionToken' => $response->getSessionToken(),
                 ],
             ]);
         } catch (Throwable $e) {
@@ -142,25 +160,24 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
      * @param Address $address
      * @param array $streetParts
      * @param Country $country
-     * @return string[]
+     * @return PayAddress
      */
-    private function buildAddressPayload(Address $address, array $streetParts, Country $country): array
+    private function buildAddress(Address $address, array $streetParts, Country $country): PayAddress
     {
-        $payload = [
-            'firstName' => (string)$address->firstname,
-            'lastName' => (string)$address->lastname,
-            'street' => (string)($streetParts['street'] ?: $address->address1),
-            'zipCode' => (string)$address->postcode,
-            'city' => (string)$address->city,
-            'country' => (string)$country->iso_code,
-        ];
+        $payAddress = new PayAddress();
+        $payAddress->setFirstName((string)$address->firstname);
+        $payAddress->setLastName((string)$address->lastname);
+        $payAddress->setStreetName((string)($streetParts['street'] ?: $address->address1));
+        $payAddress->setZipCode((string)$address->postcode);
+        $payAddress->setCity((string)$address->city);
+        $payAddress->setCountryCode((string)$country->iso_code);
 
         $streetNumber = trim((string)($streetParts['number'] ?? ''));
         if ($streetNumber !== '') {
-            $payload['streetNumber'] = $streetNumber;
+            $payAddress->setStreetNumber($streetNumber);
         }
 
-        return $payload;
+        return $payAddress;
     }
 
     /**
@@ -178,10 +195,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 throw new Exception('Cart is incomplete');
             }
 
-            $sessionId = (string)Tools::getValue('sessionId');
-            if ($sessionId === '') {
-                throw new Exception('Session id is required');
-            }
+            $sessionId = PayHelper::getPayPartsSessionId($cart);
 
             if (!Transaction::get($sessionId)) {
                 Transaction::addTransaction(
@@ -224,12 +238,13 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
     {
         try {
             $cart = $this->context->cart;
-            $sessionId = (string)Tools::getValue('sessionId');
             $payOrderId = (string)Tools::getValue('orderId');
 
-            if (!$cart || !$cart->id || $sessionId === '' || $payOrderId === '') {
-                throw new Exception('sessionId and orderId are required');
+            if (!$cart || !$cart->id || $payOrderId === '') {
+                throw new Exception('Cart and orderId are required');
             }
+
+            $sessionId = PayHelper::getPayPartsSessionId($cart);
 
             $transaction = Transaction::get($sessionId) ?: Transaction::get($payOrderId);
             $storedId = (string)($transaction['transaction_id'] ?? '');
@@ -271,7 +286,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
     /**
      * @param Cart $cart
      * @param string $currencyIso
-     * @return array
+     * @return Product[]
      */
     private function getProducts(Cart $cart, string $currencyIso): array
     {
@@ -283,17 +298,14 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             $priceEx = (float)$product['price'];
             $vatPercentage = $priceEx > 0 ? round((($priceInc - $priceEx) / $priceEx) * 100, 2) : 0;
 
-            $products[] = [
-                'id' => empty($product['id_product']) ? 'p' . $index : (string)$product['id_product'],
-                'description' => (string)$product['name'],
-                'quantity' => $qty,
-                'price' => [
-                    'value' => (int)round($priceInc * 100),
-                    'currency' => $currencyIso,
-                ],
-                'vatPercentage' => $vatPercentage,
-                'type' => 'ARTICLE',
-            ];
+            $payProduct = new Product();
+            $payProduct->setId(empty($product['id_product']) ? 'p' . $index : (string)$product['id_product']);
+            $payProduct->setDescription((string)$product['name']);
+            $payProduct->setQuantity($qty);
+            $payProduct->setPrice(Amount::fromCents((int)round($priceInc * 100), $currencyIso));
+            $payProduct->setVatPercentage($vatPercentage);
+            $payProduct->setType(Product::TYPE_ARTICLE);
+            $products[] = $payProduct;
         }
 
         $cartDetails = $cart->getSummaryDetails();
@@ -304,17 +316,14 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 continue;
             }
 
-            $products[] = [
-                'id' => (string)($discount['code'] ?? 'discount'),
-                'description' => (string)($discount['description'] ?? $discount['code'] ?? 'DISCOUNT'),
-                'quantity' => 1,
-                'price' => [
-                    'value' => (int)round($discountValue * 100),
-                    'currency' => $currencyIso,
-                ],
-                'vatPercentage' => 0,
-                'type' => 'DISCOUNT',
-            ];
+            $payProduct = new Product();
+            $payProduct->setId((string)($discount['code'] ?? 'discount'));
+            $payProduct->setDescription((string)($discount['description'] ?? $discount['code'] ?? 'DISCOUNT'));
+            $payProduct->setQuantity(1);
+            $payProduct->setPrice(Amount::fromCents((int)round($discountValue * 100), $currencyIso));
+            $payProduct->setVatPercentage(0);
+            $payProduct->setType(Product::TYPE_DISCOUNT);
+            $products[] = $payProduct;
         }
 
         $shippingInc = (float)$cart->getTotalShippingCost(null, true);
@@ -322,56 +331,17 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             $shippingEx = (float)$cart->getTotalShippingCost(null, false);
             $vatPercentage = $shippingEx > 0 ? round((($shippingInc - $shippingEx) / $shippingEx) * 100) : 0;
 
-            $products[] = [
-                'id' => 'shipping',
-                'description' => 'Shipping',
-                'quantity' => 1,
-                'price' => [
-                    'value' => (int)round($shippingInc * 100),
-                    'currency' => $currencyIso,
-                ],
-                'vatPercentage' => $vatPercentage,
-                'type' => 'SHIPPING',
-            ];
+            $payProduct = new Product();
+            $payProduct->setId('shipping');
+            $payProduct->setDescription('Shipping');
+            $payProduct->setQuantity(1);
+            $payProduct->setPrice(Amount::fromCents((int)round($shippingInc * 100), $currencyIso));
+            $payProduct->setVatPercentage($vatPercentage);
+            $payProduct->setType(Product::TYPE_SHIPPING);
+            $products[] = $payProduct;
         }
 
         return $products;
-    }
-
-    /**
-     * @param string $apiUrl
-     * @param string $serviceId
-     * @param string $secret
-     * @param array $data
-     * @return string
-     * @throws Exception
-     */
-    private function requestSessionStart(string $apiUrl, string $serviceId, string $secret, array $data): string
-    {
-        $ch = curl_init($apiUrl . '/v1/session/start');
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, [
-            'Content-Type: application/json',
-            'Authorization: Basic ' . base64_encode($serviceId . ':' . $secret),
-        ]);
-
-        $response = curl_exec($ch);
-        if ($response === false) {
-            $error = curl_error($ch);
-            curl_close($ch);
-            throw new Exception('cURL Error: ' . $error);
-        }
-
-        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($httpCode < 200 || $httpCode >= 300) {
-            throw new Exception('PayParts session start failed (HTTP ' . $httpCode . '): ' . $response);
-        }
-
-        return $response;
     }
 
     /**

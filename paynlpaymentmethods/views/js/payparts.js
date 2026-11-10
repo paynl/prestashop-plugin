@@ -2,12 +2,12 @@
     'use strict';
 
     var payPartsCardComponent = null;
-    var payPartsSessionId = null;
     var payPartsReferenceAdded = false;
     var payPartsReference = null;
     var payPartsInitInProgress = false;
 
-    function getPayPartsConfig() {
+    function getPayPartsConfig()
+    {
         return window.paynlPayParts || null;
     }
 
@@ -113,6 +113,7 @@
         return $.ajax({
             url: config.sessionUrl,
             type: 'POST',
+            data: {csrf_token: config.csrfToken},
             dataType: 'json'
         }).then(function (data) {
             if (!data || !data.success || !data.data || !data.data.sessionToken) {
@@ -121,7 +122,7 @@
                 return false;
             }
 
-            return initPayment(data.data.sessionToken, data.data.sessionId)
+            return initPayment(data.data.sessionToken)
                 .then(function () {
                     return true;
                 })
@@ -139,7 +140,8 @@
         });
     }
 
-    async function initPayment(sessionToken, sessionId) {
+    async function initPayment(sessionToken)
+    {
         var config = getPayPartsConfig();
         if (!config || sessionToken == null) {
             return;
@@ -147,7 +149,6 @@
 
         await waitForPayPartsSdk();
 
-        payPartsSessionId = sessionId;
         payPartsReferenceAdded = false;
         payPartsReference = null;
         payPartsCardComponent = null;
@@ -176,10 +177,12 @@
                 $.ajax({
                     url: config.orderUrl,
                     type: 'POST',
-                    data: {sessionId: payPartsSessionId},
+                    data: {csrf_token: config.csrfToken},
                     dataType: 'json'
-                }).done(function (data) {
-                    if (!data || !data.success || !data.reference) {
+                }).done(function (data)
+                {
+                    if (!data || !data.success || !data.reference)
+                    {
                         event.reject(new Error(data && data.error ? data.error : 'Order creation failed'));
                         return;
                     }
@@ -204,12 +207,12 @@
                     event.resolve();
                 }
 
-                if (config.linkUrl && payPartsSessionId && event.orderId) {
+                if (config.linkUrl && event.orderId) {
                     $.ajax({
                         url: config.linkUrl,
                         type: 'POST',
                         data: {
-                            sessionId: payPartsSessionId,
+                            csrf_token: config.csrfToken,
                             orderId: event.orderId
                         },
                         dataType: 'json'
@@ -222,7 +225,7 @@
                 goFinish();
             },
             onError: function (event) {
-                console.error('PayParts payment error', event);
+                console.debug('PayParts cancelled', event);
                 event.resolve();
             }
         };
