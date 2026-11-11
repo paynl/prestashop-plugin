@@ -75,6 +75,10 @@ class PaymentMethodsHelper
                 $name .= " (+ " . Context::getContext()->getCurrentLocale()->formatPrice($paymentMethod->fee, $currency->iso_code) . ")";
             }
 
+            if ((int)$paymentMethod->id === PaymentMethod::METHOD_CREDITCARDS_GROUPED && PaymentMethod::isPayPartsEnabled($paymentMethod->id)) {
+                $action = '#';
+            }
+
             $objPaymentMethod->setCallToActionText($name)
                 ->setAction($action)
                 ->setInputs([

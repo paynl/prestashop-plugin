@@ -25,6 +25,7 @@
 */
 
 use PaynlPaymentMethods\PrestaShop\PayHelper;
+use PaynlPaymentMethods\PrestaShop\PaymentMethod;
 
 /**
  * @since 1.5.0
@@ -54,6 +55,14 @@ class PaynlPaymentMethodsStartPaymentModuleFrontController extends ModuleFrontCo
         if (!$authorized) {
             Tools::redirect('/index.php?controller=order&step=1');
             return null;
+        }
+
+        if ((int) $paymentOptionId === PaymentMethod::METHOD_CREDITCARDS_GROUPED
+            && PaymentMethod::isPayPartsEnabled(PaymentMethod::METHOD_CREDITCARDS_GROUPED)
+        ) {
+            $this->errors[] = $this->module->l('Please complete the card payment in the checkout.', 'startpayment');
+            $this->redirectWithNotifications('index.php?controller=order&step=1');
+            return;
         }
 
         try {

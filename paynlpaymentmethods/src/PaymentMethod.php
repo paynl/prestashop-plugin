@@ -9,6 +9,7 @@ class PaymentMethod
     const METHOD_SANDBOX = 613; // phpcs:ignore
     const METHOD_OVERBOEKING = 136; // phpcs:ignore
     const METHOD_IDEAL = 10; // phpcs:ignore
+    const METHOD_CREDITCARDS_GROUPED = 11; // phpcs:ignore
     const METHOD_METJEBANK = 5358; // phpcs:ignore
     const METHOD_SOFORT = 556; // phpcs:ignore
     const METHOD_INSTORE = 1729; // phpcs:ignore
@@ -17,6 +18,24 @@ class PaymentMethod
     const METHOD_GIVACARD = 1657; // phpcs:ignore
     const METHOD_PAYPAL = 138;  // phpcs:ignore
     const METHOD_RETOURPIN = 2351;  // phpcs:ignore
+
+    /**
+     * @param $paymentProfileId
+     * @return bool
+     */
+    public static function isPayPartsEnabled($paymentProfileId = self::METHOD_CREDITCARDS_GROUPED): bool
+    {
+        $settings = self::getPaymentMethodSettings($paymentProfileId);
+        if (!$settings || empty($settings->enabled)) {
+            return false;
+        }
+
+        if (!isset($settings->payparts)) {
+            return false;
+        }
+
+        return filter_var($settings->payparts, FILTER_VALIDATE_BOOLEAN) || (int)$settings->payparts === 1;
+    }
 
     /**
      * @param string $transactionId

@@ -101,4 +101,43 @@ class PayHelper
         return substr($object_string, 0, 64);
     }
 
+    private static function startPayPartsSession(): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE && !session_start()) {
+            throw new \RuntimeException('Could not start PayParts session storage.');
+        }
+    }
+
+    public static function getPayPartsCsrfToken(): string
+    {
+        self::startPayPartsSession();
+        if (empty($_SESSION['paynl_payparts']['csrf_token'])) {
+            $_SESSION['paynl_payparts']['csrf_token'] = bin2hex(random_bytes(32));
+        }
+
+        return $_SESSION['paynl_payparts']['csrf_token'];
+    }
+
+    public static function storePayPartsSession(\Cart $cart, string $sessionId): void
+    {
+        self::startPayPartsSession();
+        $key = (int)$cart->id_shop . ':' . (int)$cart->id . ':' . (int)$cart->id_customer;
+        $_SESSION['paynl_payparts']['sessions'][$key] = [
+            'id' => $sessionId,
+            'expires_at' => time() + 3600,
+        ];
+    }
+
+    public static function getPayPartsSessionId(\Cart $cart): string
+    {
+        self::startPayPartsSession();
+        $key = (int)$cart->id_shop . ':' . (int)$cart->id . ':' . (int)$cart->id_customer;
+        $session = $_SESSION['paynl_payparts']['sessions'][$key] ?? null;
+        if (!is_array($session) || ($session['expires_at'] ?? 0) <= time() || empty($session['id'])) {
+            unset($_SESSION['paynl_payparts']['sessions'][$key]);
+            throw new \RuntimeException('PayParts session is missing or expired. Please reload the checkout.');
+        }
+
+        return $session['id'];
+    }
 }

@@ -22,7 +22,7 @@ class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontContro
             $this->payOrderId = $exchange->getPayOrderId();
             $this->checkProcessing($exchange);
             $payOrder = $exchange->process($config);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             exit('FALSE|Exception: ' . $e->getMessage());
         }
 
@@ -36,7 +36,7 @@ class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontContro
             $helper->payLog('exchange', ' state: ' . $exchange->getAction());
             try {
                 $eResponse = $this->module->processPayment($this->payOrderId, $payOrder);
-            } catch (Exception $e) {
+            } catch (Throwable $e) {
                 $responseDescription = $e->getMessage();
                 $responseDescription = empty($responseDescription) ? 'Error, No message ' : $responseDescription;
                 $eResponse = new ExchangeResponse(false, 'Exception: ' . $responseDescription);

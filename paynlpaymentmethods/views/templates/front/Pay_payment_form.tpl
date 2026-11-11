@@ -1,4 +1,4 @@
-<form action="{$action}" method="POST" id="payment-form" class="paynl">
+<form action="{$action}" method="POST" id="payment-form" class="paynl{if $payparts_enabled} paynl-payparts{/if}">
     <input type="hidden" name="payment_option_id" value="{$payment_option_id}"/>
     {if !empty($payment_options)}
         <div class="form-group row PaynlBanks {$logoClass} {$type}">
@@ -37,9 +37,13 @@
             {/if}
         </div>
     {/if}
+    {if $payparts_enabled}
+        <div id="card-payments"></div>
+        <div id="card-section"></div>
+    {/if}
     {if !empty($description)}
         <div class="paynl_payment_description">
-            {{$description}}
+            {$description|escape:'html'}
         </div>
     {/if}
 </form>

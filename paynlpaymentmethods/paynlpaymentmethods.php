@@ -56,10 +56,10 @@ class PaynlPaymentMethods extends PaymentModule
         $this->payConnection = new PayConnection();
         $this->name = 'paynlpaymentmethods';
         $this->tab = 'payments_gateways';
-        $this->version = '5.4.0';
+        $this->version = '5.4.1';
         $this->ps_versions_compliancy = array('min' => '8.0.0', 'max' => _PS_VERSION_);
         $this->author = 'Pay.';
-        $this->controllers = array('startPayment', 'finish', 'exchange');
+        $this->controllers = array('startPayment', 'finish', 'exchange', 'payparts');
         if (property_exists($this, 'is_eu_compatible')) {
             $this->is_eu_compatible = 1;
         }
@@ -142,10 +142,50 @@ class PaynlPaymentMethods extends PaymentModule
      */
     public function hookDisplayHeader(array $params)
     {
+
+
         $this->context->controller->addJs($this->_path . 'views/js/PAY_checkout.js');
         $this->context->controller->addCSS($this->_path . 'views/css/PAY_checkout.css');
         $this->context->controller->addJs($this->_path . 'views/js/fastcheckout.js');
         $this->context->controller->addCSS($this->_path . 'views/css/fastcheckout.css');
+
+        if (PaymentMethod::isPayPartsEnabled()) {
+            $phpSelf = $this->context->controller->php_self ?? '';
+            if ($phpSelf === 'order') {
+                $apiUrl = 'https://parts.pay.nl';
+                $languageIso = $this->context->language->iso_code ?? 'nl';
+                $language = in_array($languageIso, ['nl', 'en', 'de', 'fr'], true) ? $languageIso : 'nl';
+                $countryIso = 'NL';
+                if (!empty($this->context->cart->id_address_invoice)) {
+                    $invoiceAddress = new Address((int)$this->context->cart->id_address_invoice);
+                    $country = new Country((int)$invoiceAddress->id_country);
+                    if (!empty($country->iso_code)) {
+                        $countryIso = strtoupper($country->iso_code);
+                    }
+                }
+
+                Media::addJsDef([
+                    'paynlPayParts' => [
+                        'paymentOptionId' => PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                        'csrfToken' => PayHelper::getPayPartsCsrfToken(),
+                        'sessionUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'session'], true),
+                        'orderUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'createOrder'], true),
+                        'linkUrl' => $this->context->link->getModuleLink($this->name, 'payparts', ['action' => 'linkTransaction'], true),
+                        'apiUrl' => $apiUrl,
+                        'language' => $language,
+                        'country' => in_array($countryIso, ['NL', 'BE'], true) ? $countryIso : 'DEFAULT',
+                        'debugMode' => (bool)PayHelper::isTestMode(),
+                        'sdkUrl' => $apiUrl . '/sdk/payparts-sdk.js',
+                    ],
+                ]);
+
+                $this->context->controller->registerJavascript('paynl-payparts', $this->_path . 'views/js/payparts.js', [
+                    'position' => 'bottom',
+                    'priority' => 80,
+                    'attributes' => 'defer',
+                    'version' => (string)filemtime(__DIR__ . '/views/js/payparts.js')]);
+            }
+        }
 
         $paymentMethodSettings = PaymentMethod::getPaymentMethodSettings(PaymentMethod::METHOD_IDEAL);
         if (isset($paymentMethodSettings->fastcheckout_modal) && $paymentMethodSettings->fastcheckout_modal == 1) {
@@ -967,7 +1007,21 @@ class PaynlPaymentMethods extends PaymentModule
 
             if (!$payOrder->isRefundedFully() && ($payOrder->isPaid() || $payOrder->isAuthorized())) {
                 $dbTransaction = Transaction::get($transactionId);
-                $dbTransactionId = $dbTransaction['payment_option_id'];
+                if (empty($dbTransaction) && !empty($cartId)) {
+                    Transaction::updateTransactionIdByCartId($cartId, $transactionId);
+                    $dbTransaction = Transaction::get($transactionId);
+                    if (empty($dbTransaction)) {
+                        Transaction::addTransaction(
+                            $transactionId,
+                            $cartId,
+                            $cart->id_customer,
+                            $profileId ?: PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                            $amountPaid
+                        );
+                        $dbTransaction = Transaction::get($transactionId);
+                    }
+                }
+                $dbTransactionId = $dbTransaction['payment_option_id'] ?? null;
                 if ($profileId != $dbTransactionId && Configuration::get('PAYNL_AUTO_FOLLOW_PAYMENT_METHOD')) {
                     Transaction::updatePaymentMethod($transactionId, paymentOptionId: $profileId);
                     $paymentMethodName = PaymentMethod::getName($transactionId, $profileId);
@@ -1009,6 +1063,18 @@ class PaynlPaymentMethods extends PaymentModule
 
                     $orderId = Order::getIdByCartId($cartId);
                     $order = new Order($orderId);
+
+                    if (empty(Transaction::get($transactionId))) {
+                        if (!Transaction::updateTransactionIdByCartId($cartId, $transactionId)) {
+                            Transaction::addTransaction(
+                                $transactionId,
+                                $cartId,
+                                $cart->id_customer,
+                                $profileId ?: PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                                $amountPaid
+                            );
+                        }
+                    }
 
                     if (count($payPayments) > 1) {
                         $totalRegistered = $this->processingHelper->registerPayments($order, $transactionId, $payPayments, $paymentMethodName, $amountPaid);
@@ -1568,17 +1634,25 @@ class PaynlPaymentMethods extends PaymentModule
         $collectionProducts = new PayNL\Sdk\Model\Products();
 
         foreach ($cart->getProducts(true) as $product) {
+            $context = Context::getContext();
+            $imageUrl = $context->link->getImageLink($product['link_rewrite'], $product['id_image'], 'large_default') ?: null;
+            $productUrl = $context->link->getProductLink($product) ?: null;
+
+            $vatPercentage = paynl_calc_vat_percentage(
+                (float)$product['price_wt'],
+                (float)$product['price_wt'] - (float)$product['price']
+            );
             $collectionProducts->addProduct(
-              new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $product['rate'])
+                new PayProduct(substr($product['id_product'], 0, 25), $product['name'], $product['price_wt'], null, PayProduct::TYPE_ARTICLE, $product['cart_quantity'], null, $vatPercentage, $imageUrl, $productUrl)
             );
         }
 
         $shippingCost_wt = $cart->getTotalShippingCost();
         $shippingCost = $cart->getTotalShippingCost(null, false);
 
-        $vatClass = paynl_determine_vat_class($shippingCost_wt, ($shippingCost_wt - $shippingCost));
+        $vatPercentage = paynl_calc_vat_percentage($shippingCost_wt, ($shippingCost_wt - $shippingCost));
 
-        $collectionProducts->addProduct(new PayProduct('shipping', $this->l('Shipping costs'), $shippingCost_wt, 'EUR', PayProduct::TYPE_SHIPPING, 1, $vatClass));
+        $collectionProducts->addProduct(new PayProduct('shipping', $this->l('Shipping costs'), $shippingCost_wt, 'EUR', PayProduct::TYPE_SHIPPING, 1, null, $vatPercentage));
 
         $free_shipping_coupon_applied = false;
         $cartDetails = $cart->GetSummaryDetails();
@@ -1587,16 +1661,16 @@ class PaynlPaymentMethods extends PaymentModule
         foreach ($discounts as $dId => $discount) {
             if ((!empty($discount['reduction_amount']) && $discount['reduction_amount'] > 0) || (!empty($discount['reduction_percent']) && $discount['reduction_percent'] > 0) || (!empty($discount['free_shipping']) && $discount['free_shipping'] === 1 && $free_shipping_coupon_applied === false)) {
                 $discountValue = !empty($discount['value_real']) ? $discount['value_real'] : 0;
-                $discountTax = !empty($discount['value_tax_exc']) ? $discount['value_tax_exc'] : 0;
+                $discountValueExclTax = !empty($discount['value_tax_exc']) ? $discount['value_tax_exc'] : 0;
                 if ($discount['free_shipping'] === 1 && $free_shipping_coupon_applied === true) {
                     $discountValue -= $shippingCost_wt;
-                    $discountTax -= $shippingCost;
+                    $discountValueExclTax -= $shippingCost;
                 }
                 if ($discountValue > 0) {
-                    $vatClass = paynl_determine_vat_class($discountValue, $discountTax);
+                    $vatPercentage = paynl_calc_vat_percentage($discountValue, $discountValue - $discountValueExclTax);
                     $desc = !empty($discount['description']) ? $discount['description'] : 'DISCOUNT';
                     $collectionProducts->addProduct(
-                        new PayProduct(trim(substr('D' . ($dId + 1) .  $discount['code'], 0, 25)), $desc, -$discountValue, 'EUR', PayProduct::TYPE_DISCOUNT, 1, $vatClass)
+                        new PayProduct(trim(substr('D' . ($dId + 1) .  $discount['code'], 0, 25)), $desc, -$discountValue, 'EUR', PayProduct::TYPE_DISCOUNT, 1, null, $vatPercentage)
                     );
                     if ($discount['free_shipping'] === 1) {
                         $free_shipping_coupon_applied = true;
@@ -1711,6 +1785,10 @@ class PaynlPaymentMethods extends PaymentModule
             }
         } catch (\Exception  $e) {
             $this->adminDisplayWarning($e->getMessage());
+        }
+
+        if ($payMethods === false) {
+            return $processingHtml . $this->renderAccountSettingsForm();
         }
 
         return $processingHtml . $this->renderAccountSettingsForm() . $this->renderPaymentMethodsForm() . $this->renderFeatureRequest();
@@ -1845,6 +1923,7 @@ class PaynlPaymentMethods extends PaymentModule
           'showCreateOrderOnList' => [PaymentMethod::METHOD_PAYPAL],
           'showFastcheckoutOptionsIdeal' => [PaymentMethod::METHOD_IDEAL],
           'showIssuerSelection' => [PaymentMethod::METHOD_METJEBANK],
+          'showPayPartsOptions' => [PaymentMethod::METHOD_CREDITCARDS_GROUPED],
           'showCreateOrderOnList' => [PaymentMethod::METHOD_PAYPAL],
           'showPaymentLocationList' => [PaymentMethod::METHOD_INSTORE, PaymentMethod::METHOD_PIN]
         ));
