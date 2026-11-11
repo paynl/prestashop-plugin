@@ -313,6 +313,7 @@
             return;
         }
 
+
         bindPlaceOrderIntercept();
 
         if (isPayPartsMethodSelected()) {

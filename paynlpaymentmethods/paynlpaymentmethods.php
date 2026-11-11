@@ -142,6 +142,8 @@ class PaynlPaymentMethods extends PaymentModule
      */
     public function hookDisplayHeader(array $params)
     {
+
+
         $this->context->controller->addJs($this->_path . 'views/js/PAY_checkout.js');
         $this->context->controller->addCSS($this->_path . 'views/css/PAY_checkout.css');
         $this->context->controller->addJs($this->_path . 'views/js/fastcheckout.js');
@@ -177,7 +179,11 @@ class PaynlPaymentMethods extends PaymentModule
                     ],
                 ]);
 
-                $this->context->controller->addJs($this->_path . 'views/js/payparts.js');
+                $this->context->controller->registerJavascript('paynl-payparts', $this->_path . 'views/js/payparts.js', [
+                    'position' => 'bottom',
+                    'priority' => 80,
+                    'attributes' => 'defer',
+                    'version' => (string)filemtime(__DIR__ . '/views/js/payparts.js')]);
             }
         }
 
