@@ -208,7 +208,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             }
 
             $settings = PaymentMethod::getPaymentMethodSettings(PaymentMethod::METHOD_CREDITCARDS_GROUPED);
-            if ($settings && isset($settings->create_order_on) && $settings->create_order_on === 'start') {
+            if (PayHelper::isTestMode() || ($settings && isset($settings->create_order_on) && $settings->create_order_on === 'start')) {
                 $orderId = Order::getIdByCartId($cart->id);
                 if (empty($orderId)) {
                     $this->module->createPrestashopOrder(
@@ -221,9 +221,19 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 }
             }
 
+            $redirectUrl = null;
+            if (PayHelper::isTestMode()) {
+                $redirectUrl = $this->context->link->getPageLink('order-confirmation', true, null, [
+                    'id_cart' => (int)$cart->id,
+                    'id_module' => (int)$this->module->id,
+                    'key' => $cart->secure_key,
+                ]);
+            }
+
             $this->returnJson([
                 'success' => true,
                 'reference' => (string)$cart->id,
+                'redirectUrl' => $redirectUrl,
             ]);
         } catch (Throwable $e) {
             (new PayHelper())->payLog('paypartsCreateOrder', $e->getMessage(), $this->context->cart->id ?? null);

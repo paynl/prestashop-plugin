@@ -90,7 +90,8 @@
         });
     }
 
-    function initSession(force) {
+    function initSession(force)
+    {
         var config = getPayPartsConfig();
         if (!config || !config.sessionUrl) {
             return Promise.resolve(false);
@@ -189,8 +190,15 @@
 
                     payPartsReference = data.reference;
                     payPartsReferenceAdded = true;
-                    event.resolve({reference: String(payPartsReference)});
-                }).fail(function () {
+                    if (config.testmode === true) {
+                        console.log('test flow');
+                        window.location.href = data.redirectUrl;
+                    } else {
+                        event.resolve({reference: String(payPartsReference)});
+                    }
+
+                }).fail(function ()
+                {
                     event.reject(new Error('Order creation failed'));
                 });
             },
