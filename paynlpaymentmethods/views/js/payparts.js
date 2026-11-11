@@ -190,7 +190,7 @@
 
                     payPartsReference = data.reference;
                     payPartsReferenceAdded = true;
-                    if (config.testmode === true) {
+                    if (config.debugMode === true) {
                         console.log('test flow');
                         window.location.href = data.redirectUrl;
                     } else {
