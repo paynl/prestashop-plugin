@@ -56,29 +56,40 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
                     return;
                 }
             }
-            if (empty($cart->id_customer)) {
-                $cart = $this->context->cart;
-            }
-            unset($this->context->cart);
-            unset($this->context->cookie->id_cart);
-
-            $cartId = $transaction->getReference();
-            $orderId = Order::getIdByCartId($cartId);
+            $sessionCart = $this->context->cart;
+            $sessionCartId = (int) ($sessionCart->id ?? 0);
+            $sessionCustomerId = (int) ($this->context->customer->id ?? 0);
+            $orderCartId = (int) $transaction->getReference();
+            $orderId = Order::getIdByCartId($orderCartId);
             if (empty($orderId) && $iAttempt < 1) {
                 return;
             }
 
-            $customer = new Customer($cart->id_customer);
-            if (empty($customer) || !Validate::isLoadedObject($customer)) {
-                $order = new Order($orderId);
-                if (Validate::isLoadedObject($order)) {
-                    $id_customer = (int) $order->id_customer;
-                    $customer = new Customer($id_customer);
+            $order = new Order((int) $orderId);
+            $orderCustomerId = 0;
+            $secureKey = '';
+            if (Validate::isLoadedObject($order)) {
+                $orderCustomerId = (int) $order->id_customer;
+                $cartMatches = $sessionCartId > 0 && $sessionCartId === $orderCartId;
+                $customerMatches = $sessionCustomerId > 0 && $sessionCustomerId === $orderCustomerId;
+                if ($cartMatches || $customerMatches) {
+                    $secureKey = (string) $order->secure_key;
                 }
             }
-            $this->order = $orderId;    
 
-            Tools::redirect('index.php?controller=order-confirmation&id_cart=' . $cartId . '&id_module=' . $this->module->id . '&id_order=' . $orderId . '&key=' . $customer->secure_key);
+            unset($this->context->cart);
+            unset($this->context->cookie->id_cart);
+            $this->order = $orderId;
+
+            Tools::redirect(PayHelper::orderConfirmationUrl(
+                $sessionCartId,
+                $orderCartId,
+                $sessionCustomerId,
+                $orderCustomerId,
+                (int) $this->module->id,
+                (int) $orderId,
+                $secureKey
+            ));
         } else {
             # Delete old payment fee
             $this->context->cart->deleteProduct(Configuration::get('PAYNL_FEE_PRODUCT_ID'), 0);

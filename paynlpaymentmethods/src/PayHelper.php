@@ -140,4 +140,39 @@ class PayHelper
 
         return $session['id'];
     }
+
+    /**
+     * @param int $sessionCartId
+     * @param int $orderCartId
+     * @param int $sessionCustomerId
+     * @param int $orderCustomerId
+     * @param int $moduleId
+     * @param int $orderId
+     * @param string $secureKey
+     * @return string
+     */
+    public static function orderConfirmationUrl(
+        int    $sessionCartId,
+        int    $orderCartId,
+        int    $sessionCustomerId,
+        int    $orderCustomerId,
+        int    $moduleId,
+        int    $orderId,
+        string $secureKey
+    ): string
+    {
+        $url = 'index.php?controller=order-confirmation'
+            . '&id_cart=' . $orderCartId
+            . '&id_module=' . $moduleId
+            . '&id_order=' . $orderId;
+
+        $cartMatches = $sessionCartId > 0 && $sessionCartId === $orderCartId;
+        $customerMatches = $sessionCustomerId > 0 && $sessionCustomerId === $orderCustomerId;
+
+        if (($cartMatches || $customerMatches) && $secureKey !== '') {
+            $url .= '&key=' . $secureKey;
+        }
+
+        return $url;
+    }
 }
