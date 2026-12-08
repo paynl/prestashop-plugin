@@ -1116,7 +1116,9 @@ class PaynlPaymentMethods extends PaymentModule
         $customer->lastname = $data['customer']['lastName'];
         $customer->email = $data['customer']['email'];
         $customer->passwd = Tools::hash(Tools::passwdGen());
-        $customer->save();
+        if (!$customer->save()) {
+            throw new Exception('Could not save Fast Checkout guest customer.');
+        }
 
         $cart->id_customer = (int) $customer->id;
         $cart->secure_key = $customer->secure_key;

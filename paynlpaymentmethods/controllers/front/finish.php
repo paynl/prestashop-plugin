@@ -68,17 +68,27 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
                 return;
             }
 
-            $customer = new Customer($cart->id_customer);
-            if (empty($customer) || !Validate::isLoadedObject($customer)) {
+            if ($transaction->isFastCheckout()) {
                 $order = new Order($orderId);
-                if (Validate::isLoadedObject($order)) {
-                    $id_customer = (int) $order->id_customer;
-                    $customer = new Customer($id_customer);
+                $orderCart = new Cart((int) $cartId);
+                $guestId = (int) $this->context->cookie->id_guest;
+                if (!$guestId || $guestId !== (int) $orderCart->id_guest || !Validate::isLoadedObject($order) || $order->module !== $this->module->name) {
+                    Tools::redirect($this->context->link->getPageLink('history'));
                 }
+                $secureKey = $order->secure_key;
+            } else {
+                $customer = new Customer($cart->id_customer);
+                if (!Validate::isLoadedObject($customer)) {
+                    $order = new Order($orderId);
+                    if (Validate::isLoadedObject($order)) {
+                        $customer = new Customer((int) $order->id_customer);
+                    }
+                }
+                $secureKey = $customer->secure_key;
             }
-            $this->order = $orderId;    
+            $this->order = $orderId;
 
-            Tools::redirect('index.php?controller=order-confirmation&id_cart=' . $cartId . '&id_module=' . $this->module->id . '&id_order=' . $orderId . '&key=' . $customer->secure_key);
+            Tools::redirect('index.php?controller=order-confirmation&id_cart=' . $cartId . '&id_module=' . $this->module->id . '&id_order=' . $orderId . '&key=' . $secureKey);
         } else {
             # Delete old payment fee
             $this->context->cart->deleteProduct(Configuration::get('PAYNL_FEE_PRODUCT_ID'), 0);
