@@ -1317,10 +1317,15 @@ class PaynlPaymentMethods extends PaymentModule
         }
         $paymentMethodSettings = PaymentMethod::getPaymentMethodSettings($payment_option_id);
 
-        $paymentLocation = ((array) $paymentMethodSettings)['payment_location'] ?? null;
+        $paymentLocation = $paymentMethodSettings->payment_location ?? null;
 
-        if (($parameters['pinMoment'] ?? '') == 'backorder' || $paymentLocation == 'backorder') {
-            $this->createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings);
+        if (($parameters['pinMoment'] ?? null) === 'backorder' || $paymentLocation === 'backorder') {
+            # Controleer bij het bestellen opnieuw of betalen bij afhalen mag.
+            if (!$this->paymentMethodsHelper->canPayAtPickup($cart, $paymentMethodSettings)) {
+                throw new Exception($this->l('This payment method is not available.'));
+            }
+
+            $this->createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings, payAtPickup: true);
             $orderId = Order::getIdByCartId($cartId);
             $customer = new Customer($cart->id_customer);
             $module = Module::getInstanceByName('paynlpaymentmethods');
@@ -1408,7 +1413,7 @@ class PaynlPaymentMethods extends PaymentModule
         return $payTransaction->getPaymentUrl();
     }
 
-    public function createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings, $payTransactionId = null)
+    public function createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings, $payTransactionId = null, bool $payAtPickup = false)
     {
         $this->helper->payLog('startPayment', 'Pre-Creating order for pp : ' . $payment_option_id, $cartId, $payTransactionId);
 
@@ -1425,7 +1430,9 @@ class PaynlPaymentMethods extends PaymentModule
         $orderPayment = new OrderPayment();
         $orderPayment->order_reference = $order->reference;
         $orderPayment->payment_method = $paymentMethodName;
-        $orderPayment->amount = $cart->getOrderTotal();
+        # De winkelier heeft deze regel nodig om de pinbetaling te starten.
+        # Bij afhalen staat er eerst 0, want de klant heeft nog niets betaald.
+        $orderPayment->amount = $payAtPickup ? 0 : $cart->getOrderTotal();
         $orderPayment->transaction_id = $payTransactionId;
         $orderPayment->id_currency = $cart->id_currency;
         $orderPayment->conversion_rate = (float) $order->conversion_rate;
