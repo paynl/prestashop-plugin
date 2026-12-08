@@ -1110,32 +1110,19 @@ class PaynlPaymentMethods extends PaymentModule
     {
         $data = $payOrder->getFastCheckoutData();
 
-        $id_customer = Customer::customerExists($data['customer']['email'], true);
-        if ($id_customer) {
-            $customer = new Customer($id_customer);
-        }
-
-        if (empty($customer) || !Validate::isLoadedObject($customer)) {
-            $customer = new Customer();
-            $customer->is_guest = 1;
-        }
-
+        $customer = new Customer();
+        $customer->is_guest = 1;
         $customer->firstname = $data['customer']['firstName'];
         $customer->lastname = $data['customer']['lastName'];
-        if (!$id_customer) {
-            $customer->email = $data['customer']['email'];
-            $customer->passwd = Tools::hash(Tools::passwdGen());
-        }
+        $customer->email = $data['customer']['email'];
+        $customer->passwd = Tools::hash(Tools::passwdGen());
         $customer->save();
 
-        $cart->id_customer = (int)$customer->id;
+        $cart->id_customer = (int) $customer->id;
+        $cart->secure_key = $customer->secure_key;
         $cart->update();
 
-        if (method_exists($this->context, 'updateCustomer')) {
-            $this->context->updateCustomer($customer);
-        } else {
-            CustomerUpdater::updateContextCustomer($this->context, $customer);
-        }
+        $this->context->customer = $customer;
 
         $addressDataShipping = [
             'firstname' => (!empty($data['shippingAddress']['firstName'])) ? $data['shippingAddress']['firstName'] : $data['customer']['firstName'],
