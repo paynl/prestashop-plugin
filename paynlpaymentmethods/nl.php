@@ -157,3 +157,4 @@ $_MODULE['<{paynlpaymentmethods}prestashop>instore_44f85b0df0968262cbcb235077ee0
 $_MODULE['<{paynlpaymentmethods}prestashop>instore_c58b241dc3228a9789d21fac5385f1a4'] = 'De betaling kon niet worden afgerond. Een fout heeft plaatsgevonden:';
 $_MODULE['<{paynlpaymentmethods}prestashop>payconnection_c2d83c99669053df24d7839d313e5983'] = 'Pay. verbinding succesvol';
 $_MODULE['<{paynlpaymentmethods}prestashop>payconnection_a2d07836b692b9f4153f7f399307f629'] = 'Pay. verbinding mislukt';
+$_MODULE['<{paynlpaymentmethods}prestashop>startpayment_5e2e779511ad7028cb4f454e534d4b9d'] = 'De betaling kon niet worden gestart. Probeer het opnieuw.';
