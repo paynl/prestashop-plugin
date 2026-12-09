@@ -446,7 +446,7 @@ class PaynlPaymentMethods extends PaymentModule
         $amountPayFormatted = number_format($payOrderAmount, 2, ',', '.');
 
         $this->context->smarty->assign(array(
-          'paynl_ajax_csrf_token' => PayHelper::getAdminAjaxCsrfToken(),
+          'paynl_ajax_csrf_token' => PayHelper::getAdminAjaxCsrfToken($this->context->cookie),
           'lang' => $this->getMultiLang(),
           'this_version' => $this->version,
           'PrestaOrderId' => $orderId,
@@ -1805,7 +1805,7 @@ class PaynlPaymentMethods extends PaymentModule
 
         $this->smarty->assign(array(
           'ajaxURL' => $this->context->link->getModuleLink($this->name, 'ajax', array(), true),
-          'paynl_ajax_csrf_token' => PayHelper::getAdminAjaxCsrfToken(),
+          'paynl_ajax_csrf_token' => PayHelper::getAdminAjaxCsrfToken($this->context->cookie),
         ));
         return $this->display(__FILE__, 'admin_featurerequest.tpl');
     }

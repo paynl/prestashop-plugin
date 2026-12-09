@@ -29,10 +29,8 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         parent::init();
 
         if (!$this->isAdminSessionValid()) {
-            header('HTTP/1.1 403 Forbidden');
-            $this->errors[] = $this->module->l('Access Denied: You do not have permission to access this page.');
-            $this->redirectWithNotifications('index.php');
-            exit();
+            http_response_code(403);
+            $this->returnResponse(false, 0, 'Invalid back-office session');
         }
     }
 
@@ -40,11 +38,22 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
     {
         $cookie = new Cookie('psAdmin');
 
-        return (int) $cookie->id_employee > 0
-            && !empty($cookie->passwd)
-            && Employee::checkPassword((int) $cookie->id_employee, $cookie->passwd)
-            && $cookie->isSessionAlive()
-            && (!Configuration::get('PS_COOKIE_CHECKIP') || (int) $cookie->remote_addr === (int) ip2long(Tools::getRemoteAddr()));
+        if ((int) $cookie->id_employee <= 0 || empty($cookie->passwd)
+            || !Employee::checkPassword((int) $cookie->id_employee, $cookie->passwd) || !$cookie->isSessionAlive()
+        ) {
+            return false;
+        }
+
+        if (!Configuration::get('PS_COOKIE_CHECKIP')) {
+            return true;
+        }
+
+        // PrestaShop 9's back office uses Symfony without trusting forwarded IPs.
+        $remoteAddr = version_compare(_PS_VERSION_, '9.0.0', '>=')
+            ? ($_SERVER['REMOTE_ADDR'] ?? '')
+            : Tools::getRemoteAddr();
+
+        return (int) $cookie->remote_addr === (int) ip2long($remoteAddr);
     }
 
     /**

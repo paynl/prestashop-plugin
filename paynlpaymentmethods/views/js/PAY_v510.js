@@ -255,9 +255,9 @@ jQuery(document).ready(function () {
                         alert(lang_couldnotprocess);
                     }
                 },
-                error: function () {
+                error: function (xhr) {
                     jQuery(actionButton).text(lang_button);
-                    alert(errorMessage);
+                    alert(xhr.responseJSON?.message || errorMessage);
                 }
             });
         }, 750);
