@@ -61,7 +61,8 @@ $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_71268b7a2a120a7b1
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_00d23a76e43b46dae9ec7aa9dcbebb32'] = 'Enabled';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_b9f5c797ebbf55adccdd8539a65a0241'] = 'Disabled';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_eb6e3ac378f09d57bb5b104bfadeac40'] = 'Pay. logging';
-$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_56d40defec5b7682e494af89a7a4d2a9'] = 'Log internal Pay. processing information.';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_122ec6e9e05df4b9d0408113367e62cc'] = 'Enable logging for internal Pay. processing.';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_5de50c1d245f2ea1f13265aa2fedd121'] = 'Enable logging of internal Pay. processing information. Logs can be found under Advanced Parameters > Logs. All Pay. log entries are prefixed with Pay. for easy identification.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_4245499695408b974322be6f01b0d17a'] = 'Test mode';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_61142607f22ea506073bcb1c1c74133e'] = 'Start transactions in sandbox mode for testing.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_4861c3d5c88af6037e2bfb0d5c309ce1'] = 'Show images';

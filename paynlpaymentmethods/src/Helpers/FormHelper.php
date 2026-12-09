@@ -121,7 +121,7 @@ class FormHelper
               ),
               array(
                 'type' => 'switch',
-                'label' => $l['logging'],
+                'label' => $l['logging'] . '<div class="tooltipPAY tooltipPAYsettings tooltipPAYdropdown">?<span class="tooltipPAYtext">' . $l['loggingTooltip'] . '</span></div>',
                 'name' => 'PAYNL_PAYLOGGER',
                 'desc' => $l['loggingSettings'],
                 'values' => array(
