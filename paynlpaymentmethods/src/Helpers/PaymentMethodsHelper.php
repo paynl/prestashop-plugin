@@ -63,6 +63,13 @@ class PaymentMethodsHelper
                 continue;
             }
 
+            $paymentLocationSetting = $paymentMethod->payment_location ?? null;
+            $canPayAtPickup = $this->canPayAtPickup($cart, $paymentMethod);
+            # Kan deze betaalmethode alleen bij afhalen? Verberg haar als afhalen hier niet mag.
+            if ($paymentLocationSetting === 'backorder' && !$canPayAtPickup) {
+                continue;
+            }
+
             $objPaymentMethod = new PaymentOption();
             $name = $paymentMethod->name;
 
@@ -104,11 +111,9 @@ class PaymentMethodsHelper
             }
 
             $paymentLocation = [];
-            if (in_array($paymentMethod->id, [PaymentMethod::METHOD_INSTORE, PaymentMethod::METHOD_PIN])
-                && in_array($cart->id_carrier, $paymentMethod->payment_location_method)
-                && $paymentMethod->payment_location == 'checkout') {
-
-                $paymentLocation['pinmoment'] = $paymentMethod->payment_location;
+            # Toon de keuze om later te betalen alleen als de winkel dat hier toestaat.
+            if ($paymentLocationSetting === 'checkout' && $canPayAtPickup) {
+                $paymentLocation['pinmoment'] = $paymentLocationSetting;
                 $paymentLocation['method'] = $paymentMethod->payment_location_method;
             }
 
@@ -124,6 +129,17 @@ class PaymentMethodsHelper
             $paymentMethods[] = $objPaymentMethod;
         }
         return $paymentMethods;
+    }
+
+    # De checkout en de server gebruiken dezelfde afhaalregels.
+    public function canPayAtPickup(Cart $cart, $paymentMethod): bool
+    {
+        $pickupCarriers = $paymentMethod->payment_location_method ?? [];
+
+        return in_array((int) ($paymentMethod->id ?? 0), [PaymentMethod::METHOD_INSTORE, PaymentMethod::METHOD_PIN], true)
+            && in_array($paymentMethod->payment_location ?? null, ['checkout', 'backorder'], true)
+            && is_array($pickupCarriers)
+            && in_array($cart->id_carrier, $pickupCarriers);
     }
 
     /**

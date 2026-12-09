@@ -7,6 +7,8 @@ use PayNL\Sdk\Util\Exchange;
 
 class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontController
 {
+    private const ERROR_MESSAGE = 'Could not process payment notification.';
+
     private string $payOrderId;
 
     /**
@@ -15,15 +17,20 @@ class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontContro
     public function postProcess()
     {
         $exchange = new Exchange();
-        $config = (new PayHelper())->getConfig();
         $helper = new PayHelper();
 
+        # PAY. verwacht JSON voor ondertekende meldingen en gewone tekst voor oudere meldingen.
+        $contentType = $exchange->isSignExchange() ? 'application/json' : 'text/plain';
+        header('Content-Type: ' . $contentType . '; charset=utf-8');
+
         try {
+            $config = $helper->getConfig();
             $this->payOrderId = $exchange->getPayOrderId();
             $this->checkProcessing($exchange);
             $payOrder = $exchange->process($config);
-        } catch (Throwable $e) {
-            exit('FALSE|Exception: ' . $e->getMessage());
+        } catch (Throwable) {
+            $exchange->setResponse(false, self::ERROR_MESSAGE);
+            return;
         }
 
         if ($payOrder->isPending()) {
@@ -36,10 +43,8 @@ class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontContro
             $helper->payLog('exchange', ' state: ' . $exchange->getAction());
             try {
                 $eResponse = $this->module->processPayment($this->payOrderId, $payOrder);
-            } catch (Throwable $e) {
-                $responseDescription = $e->getMessage();
-                $responseDescription = empty($responseDescription) ? 'Error, No message ' : $responseDescription;
-                $eResponse = new ExchangeResponse(false, 'Exception: ' . $responseDescription);
+            } catch (Throwable) {
+                $eResponse = new ExchangeResponse(false, self::ERROR_MESSAGE);
             }
         }
 
