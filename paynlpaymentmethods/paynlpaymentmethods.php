@@ -1399,6 +1399,9 @@ class PaynlPaymentMethods extends PaymentModule
 
         Transaction::addTransaction($payTransactionId, $cart->id, $cart->id_customer, $payment_option_id, $cart->getOrderTotal());
 
+        $this->context->cookie->{PayHelper::RETURN_CART_COOKIE} = (int) $cart->id;
+        $this->context->cookie->write();
+
         if ($this->shouldValidateOnStart($payment_option_id, $objPaymentMethod)) {
             $this->createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings);
         } else {

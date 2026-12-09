@@ -8,6 +8,8 @@ use PrestaShopLogger;
 
 class PayHelper
 {
+    public const RETURN_CART_COOKIE = 'paynl_cart_id';
+
     private $payLogEnabled = null;
 
     /**
@@ -143,16 +145,19 @@ class PayHelper
 
     /**
      * @param int $sessionCartId
+     * @param int $returnCartId
      * @param int $orderCartId
      * @param int $sessionCustomerId
      * @param int $orderCustomerId
      * @param int $moduleId
      * @param int $orderId
      * @param string $secureKey
+     *
      * @return string
      */
     public static function orderConfirmationUrl(
         int    $sessionCartId,
+        int    $returnCartId,
         int    $orderCartId,
         int    $sessionCustomerId,
         int    $orderCustomerId,
@@ -166,7 +171,8 @@ class PayHelper
             . '&id_module=' . $moduleId
             . '&id_order=' . $orderId;
 
-        $cartMatches = $sessionCartId > 0 && $sessionCartId === $orderCartId;
+        $cartMatches = ($sessionCartId > 0 && $sessionCartId === $orderCartId)
+            || ($returnCartId > 0 && $returnCartId === $orderCartId);
         $customerMatches = $sessionCustomerId > 0 && $sessionCustomerId === $orderCustomerId;
 
         if (($cartMatches || $customerMatches) && $secureKey !== '') {

@@ -58,6 +58,7 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
             }
             $sessionCart = $this->context->cart;
             $sessionCartId = (int) ($sessionCart->id ?? 0);
+            $returnCartId = (int) $this->context->cookie->{PayHelper::RETURN_CART_COOKIE};
             $sessionCustomerId = (int) ($this->context->customer->id ?? 0);
             $orderCartId = (int) $transaction->getReference();
             $orderId = Order::getIdByCartId($orderCartId);
@@ -70,7 +71,8 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
             $secureKey = '';
             if (Validate::isLoadedObject($order)) {
                 $orderCustomerId = (int) $order->id_customer;
-                $cartMatches = $sessionCartId > 0 && $sessionCartId === $orderCartId;
+                $cartMatches = ($sessionCartId > 0 && $sessionCartId === $orderCartId)
+                    || ($returnCartId > 0 && $returnCartId === $orderCartId);
                 $customerMatches = $sessionCustomerId > 0 && $sessionCustomerId === $orderCustomerId;
                 if ($cartMatches || $customerMatches) {
                     $secureKey = (string) $order->secure_key;
@@ -79,10 +81,14 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
 
             unset($this->context->cart);
             unset($this->context->cookie->id_cart);
+            if ($secureKey !== '') {
+                unset($this->context->cookie->{PayHelper::RETURN_CART_COOKIE});
+            }
             $this->order = $orderId;
 
             Tools::redirect(PayHelper::orderConfirmationUrl(
                 $sessionCartId,
+                $returnCartId,
                 $orderCartId,
                 $sessionCustomerId,
                 $orderCustomerId,
