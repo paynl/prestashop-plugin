@@ -17,14 +17,14 @@ class FulfilledPromiseTest extends TestCase
     public function testReturnsValueWhenWaitedUpon(): void
     {
         $p = new FulfilledPromise('foo');
-        $this->assertTrue(P\Is::fulfilled($p));
+        $this->assertTrue(P\State::isFulfilled($p));
         $this->assertSame('foo', $p->wait(true));
     }
 
     public function testCannotCancel(): void
     {
         $p = new FulfilledPromise('foo');
-        $this->assertTrue(P\Is::fulfilled($p));
+        $this->assertTrue(P\State::isFulfilled($p));
         $p->cancel();
         $this->assertSame('foo', $p->wait());
     }
@@ -95,6 +95,18 @@ class FulfilledPromiseTest extends TestCase
         } catch (\Exception $e) {
             $this->assertSame('b', $e->getMessage());
         }
+    }
+
+    public function testIgnoresResultOfOnFulfilledThatCancelsItsPromise(): void
+    {
+        $p = new FulfilledPromise('a');
+        $p2 = $p->then(function () use (&$p2): string {
+            $p2->cancel();
+
+            return 'b';
+        });
+        P\Utils::queue()->run();
+        $this->assertTrue(P\State::isRejected($p2));
     }
 
     public function testOtherwiseIsSugarForRejections(): void
