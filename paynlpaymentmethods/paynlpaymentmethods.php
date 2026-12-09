@@ -1228,10 +1228,10 @@ class PaynlPaymentMethods extends PaymentModule
      * @return \PayNL\Sdk\Model\Pay\PayOrder
      * @throws \PayNL\Sdk\Exception\PayException
      */
-    public function getPayOrder(string $transactionId): \PayNL\Sdk\Model\Pay\PayOrder
+    public function getPayOrder(string $transactionId, bool $useCache = true): \PayNL\Sdk\Model\Pay\PayOrder
     {
         $request = new PayNL\Sdk\Model\Request\OrderStatusRequest($transactionId);
-        return $request->setConfig($this->helper->getConfig())->start();
+        return $request->setConfig($this->getPayStatusConfig($useCache))->start();
     }
 
     /**
@@ -1239,10 +1239,17 @@ class PaynlPaymentMethods extends PaymentModule
      * @return \PayNL\Sdk\Model\Pay\PayOrder
      * @throws \PayNL\Sdk\Exception\PayException
      */
-    public function getPayRefundOrder(string $transactionId): \PayNL\Sdk\Model\Pay\PayOrder
+    public function getPayRefundOrder(string $transactionId, bool $useCache = true): \PayNL\Sdk\Model\Pay\PayOrder
     {
         $request = new PayNL\Sdk\Model\Request\TransactionStatusRequest($transactionId);
-        return $request->setConfig($this->helper->getConfig())->start();
+        return $request->setConfig($this->getPayStatusConfig($useCache))->start();
+    }
+
+    private function getPayStatusConfig(bool $useCache): \PayNL\Sdk\Config\Config
+    {
+        $config = $this->helper->getConfig();
+
+        return $useCache ? $config : $config->setCaching(false);
     }
 
     /**
