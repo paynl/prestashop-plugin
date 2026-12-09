@@ -99,6 +99,11 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
                 $this->returnResponse(false, 0, 'Access denied to the order shop');
             }
 
+            if (!$employee->isSuperAdmin() && !Access::isGranted('ROLE_MOD_TAB_ADMINORDERS_UPDATE', (int) $employee->id_profile)) {
+                http_response_code(403);
+                $this->returnResponse(false, 0, 'No permission to edit orders');
+            }
+
             if ($order->module !== $module->name) {
                 http_response_code(403);
                 $this->returnResponse(false, 0, 'Order does not belong to the PAY module');
