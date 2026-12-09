@@ -92,6 +92,18 @@ class UtilsTest extends TestCase
         $this->assertSame(1, $counter);
     }
 
+    public function testAllRecursivelyHandlesGeneratorInput(): void
+    {
+        $gen = (static function (): \Generator {
+            yield 'a' => new FulfilledPromise(1);
+            yield 'b' => 2;
+        })();
+
+        $result = P\Utils::all($gen, true)->wait();
+
+        $this->assertSame(['a' => 1, 'b' => 2], $result);
+    }
+
     public function testAllThrowsWhenAnyRejected(): void
     {
         $a = new Promise();
@@ -131,13 +143,25 @@ class UtilsTest extends TestCase
         $a->reject('bad');
         $b->resolve('good');
         P\Utils::queue()->run();
-        $this->assertTrue(P\Is::rejected($d));
+        $this->assertTrue(P\State::isRejected($d));
         $d->then(null, function ($reason) use (&$called): void {
             $called = $reason;
         });
         P\Utils::queue()->run();
         $this->assertInstanceOf(AggregateException::class, $called);
         $this->assertContains('bad', $called->getReason());
+    }
+
+    public function testInspectPreservesAggregateExceptionFromSome(): void
+    {
+        $a = new Promise(function () use (&$a): void { $a->reject('bad'); });
+        $b = new Promise(function () use (&$b): void { $b->resolve('good'); });
+
+        $result = P\Utils::inspect(P\Utils::some(2, [$a, $b]));
+
+        $this->assertSame(PromiseInterface::REJECTED, $result['state']);
+        $this->assertInstanceOf(AggregateException::class, $result['reason']);
+        $this->assertContains('bad', $result['reason']->getReason());
     }
 
     public function testCanWaitUntilSomeCountIsSatisfied(): void
@@ -194,7 +218,7 @@ class UtilsTest extends TestCase
         $c->resolve('c');
         $a->reject('a');
         P\Utils::queue()->run();
-        $this->assertTrue(P\Is::fulfilled($d));
+        $this->assertTrue(P\State::isFulfilled($d));
         $d->then(function ($value) use (&$result): void { $result = $value; });
         P\Utils::queue()->run();
         $this->assertSame([
@@ -300,7 +324,7 @@ class UtilsTest extends TestCase
         });
         $promise->then(function ($value) use (&$result): void { $result = $value; });
         P\Utils::queue()->run();
-        $this->assertTrue(P\Is::fulfilled($promise));
+        $this->assertTrue(P\State::isFulfilled($promise));
         $this->assertSame('ab', $result);
     }
 
@@ -384,7 +408,7 @@ class UtilsTest extends TestCase
         });
         $promise->otherwise(function ($value) use (&$result): void { $result = $value; });
         P\Utils::queue()->run();
-        $this->assertTrue(P\Is::rejected($promise));
+        $this->assertTrue(P\State::isRejected($promise));
         $this->assertStringContainsString('foo', $result->getMessage());
     }
 
@@ -404,7 +428,7 @@ class UtilsTest extends TestCase
         });
         $promise->otherwise(function ($value) use (&$result): void { $result = $value; });
         P\Utils::queue()->run();
-        $this->assertTrue(P\Is::rejected($promise));
+        $this->assertTrue(P\State::isRejected($promise));
         $this->assertStringContainsString('foo', $result->getMessage());
     }
 
@@ -712,6 +736,17 @@ class UtilsTest extends TestCase
         $reason = P\Utils::inspect($promise)['reason'];
         $this->assertInstanceOf(\OutOfBoundsException::class, $reason);
         $this->assertInstanceOf(RejectionException::class, $reason->getPrevious());
+    }
+
+    public function testIgnoresResultOfTaskThatCancelsItsPromise(): void
+    {
+        $p = P\Utils::task(function () use (&$p): string {
+            $p->cancel();
+
+            return 'a';
+        });
+        P\Utils::queue()->run();
+        $this->assertTrue(P\State::isRejected($p));
     }
 
     public function testCanManuallySettleTaskQueueGeneratedPromises(): void

@@ -52,7 +52,7 @@ class PromiseTest extends TestCase
         $p = new Promise();
         $p->reject('foo');
         $p->reject('foo');
-        $this->assertTrue(P\Is::rejected($p));
+        $this->assertTrue(P\State::isRejected($p));
     }
 
     public function testCannotRejectResolveWithSameValue(): void
@@ -110,9 +110,9 @@ class PromiseTest extends TestCase
         $p = new Promise(function () use (&$p): void {
             $p->reject('foo');
         });
-        $this->assertTrue(P\Is::pending($p));
+        $this->assertTrue(P\State::isPending($p));
         $p->wait(false);
-        $this->assertTrue(P\Is::rejected($p));
+        $this->assertTrue(P\State::isRejected($p));
     }
 
     public function testRejectsSelfWhenWaitThrows(): void
@@ -125,7 +125,7 @@ class PromiseTest extends TestCase
             $p->wait();
             $this->fail();
         } catch (\UnexpectedValueException $e) {
-            $this->assertTrue(P\Is::rejected($p));
+            $this->assertTrue(P\State::isRejected($p));
         }
     }
 
@@ -206,7 +206,7 @@ class PromiseTest extends TestCase
             $p->resolve($p2);
         });
         $p->wait(false);
-        $this->assertTrue(P\Is::rejected($p2));
+        $this->assertTrue(P\State::isRejected($p2));
     }
 
     public function testCannotCancelNonPending(): void
@@ -214,7 +214,7 @@ class PromiseTest extends TestCase
         $p = new Promise();
         $p->resolve('foo');
         $p->cancel();
-        $this->assertTrue(P\Is::fulfilled($p));
+        $this->assertTrue(P\State::isFulfilled($p));
     }
 
     public function testCancelsPromiseWhenNoCancelFunction(): void
@@ -223,7 +223,7 @@ class PromiseTest extends TestCase
 
         $p = new Promise();
         $p->cancel();
-        $this->assertTrue(P\Is::rejected($p));
+        $this->assertTrue(P\State::isRejected($p));
         $p->wait();
     }
 
@@ -234,7 +234,7 @@ class PromiseTest extends TestCase
             $called = true;
         });
         $p->cancel();
-        $this->assertTrue(P\Is::rejected($p));
+        $this->assertTrue(P\State::isRejected($p));
         $this->assertTrue($called);
     }
 
@@ -248,10 +248,10 @@ class PromiseTest extends TestCase
         $p3 = $p2->then(function (): void {});
         $p4 = $p3->then(function (): void {});
         $p3->cancel();
-        $this->assertTrue(P\Is::rejected($p1));
-        $this->assertTrue(P\Is::rejected($p2));
-        $this->assertTrue(P\Is::rejected($p3));
-        $this->assertTrue(P\Is::pending($p4));
+        $this->assertTrue(P\State::isRejected($p1));
+        $this->assertTrue(P\State::isRejected($p2));
+        $this->assertTrue(P\State::isRejected($p3));
+        $this->assertTrue(P\State::isPending($p4));
         $this->assertTrue($called);
 
         try {
@@ -268,7 +268,7 @@ class PromiseTest extends TestCase
             $this->assertStringContainsString('cancelled', $e->getMessage());
         }
 
-        $this->assertTrue(P\Is::rejected($p4));
+        $this->assertTrue(P\State::isRejected($p4));
     }
 
     public function testCancelsChildPromises(): void
@@ -290,14 +290,42 @@ class PromiseTest extends TestCase
             $this->fail();
         });
         $p4->cancel();
-        $this->assertTrue(P\Is::pending($p1));
-        $this->assertTrue(P\Is::rejected($p2));
-        $this->assertTrue(P\Is::pending($p3));
-        $this->assertTrue(P\Is::rejected($p4));
-        $this->assertTrue(P\Is::pending($p5));
+        $this->assertTrue(P\State::isPending($p1));
+        $this->assertTrue(P\State::isRejected($p2));
+        $this->assertTrue(P\State::isPending($p3));
+        $this->assertTrue(P\State::isRejected($p4));
+        $this->assertTrue(P\State::isPending($p5));
         $this->assertFalse($called1);
         $this->assertTrue($called2);
         $this->assertFalse($called3);
+    }
+
+    public function testIgnoresResultOfHandlerThatCancelsItsPromise(): void
+    {
+        $this->expectException(CancellationException::class);
+
+        $p1 = new Promise();
+        $p2 = $p1->then(function () use (&$p2): string {
+            $p2->cancel();
+
+            return 'foo';
+        });
+        $p1->resolve('bar');
+        P\Utils::queue()->run();
+        $p2->wait();
+    }
+
+    public function testIgnoresExceptionOfHandlerThatFulfillsItsPromise(): void
+    {
+        $p1 = new Promise();
+        $p2 = $p1->then(function () use (&$p2): void {
+            $p2->resolve('foo');
+
+            throw new \Exception('bar');
+        });
+        $p1->resolve('baz');
+        P\Utils::queue()->run();
+        $this->assertSame('foo', $p2->wait());
     }
 
     public function testRejectsPromiseWhenCancelFails(): void
@@ -308,7 +336,7 @@ class PromiseTest extends TestCase
             throw new \Exception('e');
         });
         $p->cancel();
-        $this->assertTrue(P\Is::rejected($p));
+        $this->assertTrue(P\State::isRejected($p));
         $this->assertTrue($called);
         try {
             $p->wait();
@@ -687,6 +715,196 @@ class PromiseTest extends TestCase
         $p2->resolve('foo');
         P\Utils::queue()->run();
         $this->assertSame(['B', 'D:a', 'A:foo', 'C:foo'], $res);
+    }
+
+    public function testForwardsHandlersThroughPromisesResolvedWithPromises(): void
+    {
+        $res = [];
+        $p = new Promise();
+        $p2 = new Promise();
+        $p3 = new Promise();
+        $p->then(function (string $v) use (&$res): void {
+            $res[] = 'A:'.$v;
+        });
+        $p2->then(function (string $v) use (&$res): void {
+            $res[] = 'B:'.$v;
+        });
+        $p3->then(function (string $v) use (&$res): void {
+            $res[] = 'C:'.$v;
+        });
+        $p->resolve($p2);
+        $p2->then(function (string $v) use (&$res): void {
+            $res[] = 'D:'.$v;
+        });
+        $p2->resolve($p3);
+        $p3->then(function (string $v) use (&$res): void {
+            $res[] = 'E:'.$v;
+        });
+        $p3->resolve('foo');
+        P\Utils::queue()->run();
+        $this->assertSame(['C:foo', 'B:foo', 'A:foo', 'D:foo', 'E:foo'], $res);
+    }
+
+    public function testForwardsHandlersInOrderWhicheverListIsLonger(): void
+    {
+        $res = [];
+        $add = function (Promise $p, string ...$names) use (&$res): void {
+            foreach ($names as $name) {
+                $p->then(function () use (&$res, $name): void {
+                    $res[] = $name;
+                });
+            }
+        };
+        $p = new Promise();
+        $p2 = new Promise();
+        $p3 = new Promise();
+        $p4 = new Promise();
+        $p5 = new Promise();
+        $p6 = new Promise();
+        $p7 = new Promise();
+        $add($p, 'A1', 'A2', 'A3');
+        $add($p2, 'B1', 'B2');
+        $p->resolve($p2);
+        $add($p3, 'C1', 'C2', 'C3', 'C4', 'C5', 'C6');
+        $p3->resolve($p2);
+        $p2->resolve($p4);
+        $add($p5, 'D1', 'D2', 'D3');
+        $add($p6, 'E1', 'E2');
+        $p5->resolve($p6);
+        $p6->resolve($p4);
+        $add($p4, 'F1');
+        $add($p7, 'G1');
+        $p4->resolve($p7);
+        $p7->resolve('foo');
+        P\Utils::queue()->run();
+        $this->assertSame(
+            ['G1', 'B1', 'B2', 'A1', 'A2', 'A3', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'E1', 'E2', 'D1', 'D2', 'D3', 'F1'],
+            $res
+        );
+    }
+
+    public function testForwardsHandlersThroughPromiseResolvedWithThennable(): void
+    {
+        $res = [];
+        $p = new Promise();
+        $p2 = new Promise();
+        $p3 = new Thennable();
+        $p->then(function (string $v) use (&$res): void {
+            $res[] = 'A:'.$v;
+        });
+        $p->then(function (string $v) use (&$res): void {
+            $res[] = 'B:'.$v;
+        });
+        $p2->then(function (string $v) use (&$res): void {
+            $res[] = 'C:'.$v;
+        });
+        $p->resolve($p2);
+        $p2->resolve($p3);
+        $p3->resolve('foo');
+        P\Utils::queue()->run();
+        $this->assertSame(['C:foo', 'A:foo', 'B:foo'], $res);
+    }
+
+    public function testRejectsHandlersForwardedThroughPromiseWhenThenableThrows(): void
+    {
+        $thenable = new class {
+            public function then(?callable $onFulfilled = null, ?callable $onRejected = null): void
+            {
+                throw new \RuntimeException('foo');
+            }
+        };
+
+        $p = new Promise();
+        $p2 = new Promise();
+        $p->then(null, function (\Throwable $e) use (&$reason): void {
+            $reason = $e;
+        });
+        $p->resolve($p2);
+        $p2->resolve($thenable);
+        P\Utils::queue()->run();
+
+        $this->assertInstanceOf(\RuntimeException::class, $reason);
+        $this->assertSame('foo', $reason->getMessage());
+    }
+
+    public function testRejectsHandlersWhenForwardedThenableThrows(): void
+    {
+        $thenable = new class {
+            public function then(?callable $onFulfilled = null, ?callable $onRejected = null): void
+            {
+                throw new \RuntimeException('foo');
+            }
+        };
+
+        $p = new Promise();
+        $p->then(function () use ($thenable): object {
+            return $thenable;
+        })
+            ->then(null, function (\Throwable $e) use (&$reason): void {
+                $reason = $e;
+            });
+        $p->resolve('a');
+        P\Utils::queue()->run();
+
+        $this->assertInstanceOf(\RuntimeException::class, $reason);
+        $this->assertSame('foo', $reason->getMessage());
+    }
+
+    public function testRejectsHandlersWhenForwardedThenableThrowsAfterKeepingCallbacks(): void
+    {
+        $thenable = new class {
+            public function then(?callable $onFulfilled = null, ?callable $onRejected = null): void
+            {
+                P\Utils::queue()->add(function () use ($onFulfilled, $onRejected): void {
+                    $onFulfilled('bar');
+                    $onRejected('baz');
+                });
+
+                throw new \RuntimeException('foo');
+            }
+        };
+
+        $res = [];
+        $p = new Promise();
+        $p->then(
+            function (string $v) use (&$res): void {
+                $res[] = $v;
+            },
+            function (\Throwable $e) use (&$res): void {
+                $res[] = $e;
+            }
+        );
+        $p->resolve($thenable);
+        $this->assertSame([], $res);
+        P\Utils::queue()->run();
+
+        $this->assertCount(1, $res);
+        $this->assertInstanceOf(\RuntimeException::class, $res[0]);
+        $this->assertSame('foo', $res[0]->getMessage());
+    }
+
+    public function testIgnoresExceptionThrownByForwardedThenableAfterItSettles(): void
+    {
+        $thenable = new class {
+            public function then(?callable $onFulfilled = null, ?callable $onRejected = null): void
+            {
+                $onFulfilled('foo');
+
+                throw new \RuntimeException('bar');
+            }
+        };
+
+        $p = new Promise();
+        $p->then(function () use ($thenable): object {
+            return $thenable;
+        })
+            ->then(function (string $v) use (&$value): void {
+                $value = $v;
+            });
+        $p->resolve('a');
+        P\Utils::queue()->run();
+
+        $this->assertSame('foo', $value);
     }
 
     public function testCannotResolveWithSelf(): void
