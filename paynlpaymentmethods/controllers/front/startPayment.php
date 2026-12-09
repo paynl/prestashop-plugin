@@ -24,7 +24,6 @@
 *  International Registered Trademark & Property of PrestaShop SA
 */
 
-use PaynlPaymentMethods\PrestaShop\PayHelper;
 use PaynlPaymentMethods\PrestaShop\PaymentMethod;
 
 /**
@@ -73,8 +72,9 @@ class PaynlPaymentMethodsStartPaymentModuleFrontController extends ModuleFrontCo
             ]);
             Tools::redirect($redirectUrl);
         } catch (Throwable $e) {
-            (new PayHelper())->payLog('postProcess', 'Error startPayment: ' . $e->getMessage(), $cart->id);
-            $this->warning[] = $this->module->l($e->getMessage(), 'startpayment');
+            # De klant krijgt een vaste melding. Het serverlog krijgt het winkelwagennummer en de foutcode.
+            error_log(sprintf('Pay. startPayment failed for cart %d (%s, code %d)', $cart->id, get_class($e), $e->getCode()));
+            $this->warning[] = $this->module->l('We could not start the payment. Please try again.', 'startpayment');
             $this->redirectWithNotifications('index.php?controller=order&step=1');
         }
     }
