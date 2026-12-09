@@ -77,6 +77,12 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
                 throw new Exception('Order not found');
             }
 
+            $employee = new Employee((int) (new Cookie('psAdmin'))->id_employee);
+            if (!Validate::isLoadedObject($employee) || !$employee->hasAuthOnShop((int) $order->id_shop)) {
+                http_response_code(403);
+                $this->returnResponse(false, 0, 'Access denied to the order shop');
+            }
+
             $paymentCollection = $order->getOrderPayments();
             $orderPayment = reset($paymentCollection);
             $transactionId = $orderPayment->transaction_id ?? '';
