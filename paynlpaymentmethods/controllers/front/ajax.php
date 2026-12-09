@@ -83,9 +83,26 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
                 $this->returnResponse(false, 0, 'Access denied to the order shop');
             }
 
+            if ($order->module !== $module->name) {
+                http_response_code(403);
+                $this->returnResponse(false, 0, 'Order does not belong to the PAY module');
+            }
+
             $paymentCollection = $order->getOrderPayments();
             $orderPayment = reset($paymentCollection);
-            $transactionId = $orderPayment->transaction_id ?? '';
+            $transactionId = (string) ($orderPayment->transaction_id ?? '');
+            if ($transactionId !== '') {
+                $transaction = Transaction::get($transactionId);
+                if (!$transaction || (int) $transaction['cart_id'] !== (int) $order->id_cart
+                    || (int) $transaction['customer_id'] !== (int) $order->id_customer
+                ) {
+                    http_response_code(403);
+                    $this->returnResponse(false, 0, 'PAY transaction does not match the order');
+                }
+            } elseif (!$orderPayment || $callType !== 'pintransaction' || !in_array($order->payment, ['PIN', 'InStore payment'], true)) {
+                $this->returnResponse(false, 0, 'No PAY transaction found for this order');
+            }
+
             $currency = new Currency((int) $orderPayment->id_currency);
             $strCurrency = $currency->iso_code;
 
