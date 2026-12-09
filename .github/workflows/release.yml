@@ -36,7 +36,9 @@ jobs:
                "*/.git*" \
                "*/.github" \
                "*/composer.json" \
-               "*/composer.lock"
+               "*/composer.lock" \
+               "*/vendor/paynl/php-sdk/samples/*" \
+               "*/vendor/paynl/php-sdk/tests/*"
 
       - name: Upload ZIP to Release
         uses: softprops/action-gh-release@v1
