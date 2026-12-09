@@ -10,21 +10,12 @@ use PaynlPaymentMethods\PrestaShop\Transaction;
 class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
 {
 
-    /**
-     * @return string
-     */
-    private function getCsrfToken(): string
-    {
-        $cookie = new Cookie('psAdmin');
-        return Tools::hash($cookie->id_employee . _COOKIE_KEY_ . 'paynl_ajax');
-    }
-
-    /**
-     * @return bool
-     */
     private function isCsrfTokenValid(): bool
     {
-        return hash_equals($this->getCsrfToken(), (string)Tools::getValue('csrf_token'));
+        $expectedToken = PayHelper::getAdminAjaxCsrfToken();
+        $submittedToken = Tools::getValue('csrf_token');
+
+        return $expectedToken !== '' && is_string($submittedToken) && hash_equals($expectedToken, $submittedToken);
     }
 
     /**
@@ -42,16 +33,15 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         }
     }
 
-    /**
-     * @return boolean
-     */
-    private function isAdminSessionValid()
+    private function isAdminSessionValid(): bool
     {
         $cookie = new Cookie('psAdmin');
-        if (isset($cookie->id_employee)) {
-            return true;
-        }
-        return false;
+
+        return (int) $cookie->id_employee > 0
+            && !empty($cookie->passwd)
+            && Employee::checkPassword((int) $cookie->id_employee, $cookie->passwd)
+            && $cookie->isSessionAlive()
+            && (!Configuration::get('PS_COOKIE_CHECKIP') || (int) $cookie->remote_addr === (int) ip2long(Tools::getRemoteAddr()));
     }
 
     /**
