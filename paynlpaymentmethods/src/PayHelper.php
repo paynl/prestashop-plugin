@@ -10,9 +10,9 @@ class PayHelper
 {
     private $payLogEnabled = null;
 
-    public static function getAdminAjaxCsrfToken(): string
+    public static function getAdminAjaxCsrfToken(?\Cookie $cookie = null): string
     {
-        $sessionToken = (new \Cookie('psAdmin'))->session_token;
+        $sessionToken = ($cookie ?? new \Cookie('psAdmin'))->session_token;
 
         return empty($sessionToken) ? '' : hash_hmac('sha256', 'paynl_ajax:' . $sessionToken, _COOKIE_KEY_);
     }
