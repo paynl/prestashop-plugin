@@ -313,7 +313,7 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
             $cart = new Cart((int)$cartId);
 
             $payOrderId = $payTransaction->getOrderId();
-            Transaction::addTransaction($payOrderId, $cartId, $cart->id_customer, PaymentMethod::METHOD_PIN, $cart->getOrderTotal());
+            Transaction::addTransaction($payOrderId, $cartId, $cart->id_customer, PaymentMethod::METHOD_PIN, $amount, $order->reference);
 
             $helper->payLog('Pintransaction', 'Pin transaction in admin started with succes', $cartId, $payOrderId);
             $bResult = true;
