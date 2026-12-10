@@ -96,7 +96,6 @@ class ProcessingHelper
                 continue;
             }
 
-            $totalPaid += $payAmount;
             $orderPayment = null;
             $arrOrderPayment = \OrderPayment::getByOrderReference($order->reference);
             $suffix = '';
@@ -111,7 +110,8 @@ class ProcessingHelper
                 }
             }
 
-            if (empty($orderPayment)) {
+            $isNewPayment = $orderPayment === null;
+            if ($isNewPayment) {
                 $orderPayment = new \OrderPayment();
                 $orderPayment->order_reference = $order->reference;
             }
@@ -131,12 +131,16 @@ class ProcessingHelper
                 $orderPayment->conversion_rate = (float) $order->conversion_rate;
             }
 
-            $orderPayment->save();
+            if ($orderPayment->save() && $isNewPayment) {
+                $totalPaid += $payAmount;
+            }
         }
-        $order->total_paid_real = ($order->total_paid_real ?? 0) + $totalPaid;
-        $order->save();
+        if ($totalPaid != 0) {
+            $order->total_paid_real = ($order->total_paid_real ?? 0) + $totalPaid;
+            $order->save();
+        }
 
-        return $order->total_paid_real;
+        return $order->total_paid_real ?? 0;
     }
 
 }
