@@ -795,7 +795,8 @@ class PaynlPaymentMethods extends PaymentModule
         $trans['sdkCaching'] = $this->l('SDK Caching');
         $trans['sdkCachingSettings'] = $this->l('Caches connection data to reduce API calls.');
         $trans['sdkCachingTooltip'] = $this->l('Caches the connection information (API token, AT token, and SL code) for a short time so that every call made already has this information. This reduces the number of API calls and speeds up the checkout process.');
-        $trans['loggingSettings'] = $this->l('Log internal Pay. processing information.');
+        $trans['loggingSettings'] = $this->l('Enable logging for internal Pay. processing.');
+        $trans['loggingTooltip'] = $this->l('Enable logging of internal Pay. processing information. Logs can be found under Advanced Parameters > Logs. All Pay. log entries are prefixed with Pay. for easy identification.');
         $trans['testMode'] = $this->l('Test mode');
         $trans['testModeSettings'] = $this->l('Start transactions in sandbox mode for testing.');
         $trans['showImage'] = $this->l('Show images');

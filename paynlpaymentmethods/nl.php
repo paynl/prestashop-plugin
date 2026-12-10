@@ -69,7 +69,8 @@ $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_eb6e3ac378f09d57b
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_f9853d3d0ab3fcbed5a8f3aadcd28b29'] = 'SDK Caching';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_2bd3adc69bd54509b74bc0d09a7ec491'] = 'Slaat verbindingsgegevens in de cache op om het aantal API-aanroepen te verminderen.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_809961a79c9827c2e5c69f5d010bfc03'] = 'Cacheert de verbindingsinformatie (API-token, AT-token en SL-code) voor een korte tijd, zodat elke aanroep deze informatie al bevat. Dit vermindert het aantal API-aanroepen en versnelt het afrekenproces.';
-$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_0adb20ee13173988ef9225e588d6de65'] = 'Interne verwerkingsinformatie van Pay. loggen.';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_122ec6e9e05df4b9d0408113367e62cc'] = 'Schakel logging van interne Pay.-verwerking in.';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_5de50c1d245f2ea1f13265aa2fedd121'] = 'Schakel logging van interne verwerkingsinformatie van Pay. in. De logs zijn te vinden onder Geavanceerde instellingen > Logs. Alle logregels van Pay. beginnen met Pay. zodat deze eenvoudig te herkennen zijn.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_4245499695408b974322be6f01b0d17a'] = 'Testmodus';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_61142607f22ea506073bcb1c1c74133e'] = 'Start transacties in de sandbox-modus om te testen.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_4861c3d5c88af6037e2bfb0d5c309ce1'] = 'Logo\'s tonen';
