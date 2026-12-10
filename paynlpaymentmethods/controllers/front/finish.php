@@ -100,7 +100,7 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
                 if ($this->paymentProfileId == '138') {
                     $this->createNewCart($this->context->cart);
                 } else {
-                    $this->restoreCart();
+                    $this->restoreCart($transaction->getReference());
                 }
                 $this->errors[] = $this->module->l('The payment has been canceled', 'finish');
                 $this->redirectWithNotifications('index.php?controller=order&step=1');
@@ -154,13 +154,21 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
         }
     }
 
-    public function restoreCart()
+    public function restoreCart(string $reference)
     {
-        $this->context->cookie->id_cart = $this->reference;
-        $cart = new Cart($this->context->cookie->id_cart);
+        $cartId = filter_var($reference, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($cartId === false) {
+            return;
+        }
 
-        if (Validate::isLoadedObject($cart) && $cart->id_guest == $this->context->cookie->id_guest) {
-            $this->context->cart = $cart; // Restore guest's cart
+        $cart = new Cart($cartId);
+        $ownsCart = (int) $cart->id_customer > 0
+            ? (int) $cart->id_customer === (int) $this->context->customer->id
+            : (int) $cart->id_guest > 0 && (int) $cart->id_guest === (int) $this->context->cookie->id_guest;
+
+        if (Validate::isLoadedObject($cart) && $ownsCart && (int) $cart->id_shop === (int) $this->context->shop->id && !$cart->orderExists()) {
+            $this->context->cookie->id_cart = $cartId;
+            $this->context->cart = $cart;
         } else {
             $debugText = 'Restoring cart failed: ' . PHP_EOL .
                 'cart  id_quest: ' . $cart->id_guest . PHP_EOL .
