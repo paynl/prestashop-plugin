@@ -20,14 +20,21 @@ class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontContro
         $helper = new PayHelper();
 
         # PAY. verwacht JSON voor ondertekende meldingen en gewone tekst voor oudere meldingen.
-        $contentType = $exchange->isSignExchange() ? 'application/json' : 'text/plain';
+        $isSigned = $exchange->isSignExchange();
+        $contentType = $isSigned ? 'application/json' : 'text/plain';
         header('Content-Type: ' . $contentType . '; charset=utf-8');
 
         try {
             $config = $helper->getConfig();
+
             $this->payOrderId = $exchange->getPayOrderId();
-            $this->checkProcessing($exchange);
+            if (!$isSigned) {
+                $this->checkProcessing($exchange);
+            }
             $payOrder = $exchange->process($config);
+            if ($isSigned) {
+                $this->checkProcessing($exchange);
+            }
         } catch (Throwable) {
             $exchange->setResponse(false, self::ERROR_MESSAGE);
             return;
