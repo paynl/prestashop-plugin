@@ -8,9 +8,14 @@ use PrestaShopLogger;
 
 class PayHelper
 {
-    public const RETURN_CART_COOKIE = 'paynl_cart_id';
-
     private $payLogEnabled = null;
+
+    public static function getAdminAjaxCsrfToken(?\Cookie $cookie = null): string
+    {
+        $sessionToken = ($cookie ?? new \Cookie('psAdmin'))->session_token;
+
+        return empty($sessionToken) ? '' : hash_hmac('sha256', 'paynl_ajax:' . $sessionToken, _COOKIE_KEY_);
+    }
 
     /**
      * @return false|string
@@ -141,44 +146,5 @@ class PayHelper
         }
 
         return $session['id'];
-    }
-
-    /**
-     * @param int $sessionCartId
-     * @param int $returnCartId
-     * @param int $orderCartId
-     * @param int $sessionCustomerId
-     * @param int $orderCustomerId
-     * @param int $moduleId
-     * @param int $orderId
-     * @param string $secureKey
-     *
-     * @return string
-     */
-    public static function orderConfirmationUrl(
-        int    $sessionCartId,
-        int    $returnCartId,
-        int    $orderCartId,
-        int    $sessionCustomerId,
-        int    $orderCustomerId,
-        int    $moduleId,
-        int    $orderId,
-        string $secureKey
-    ): string
-    {
-        $url = 'index.php?controller=order-confirmation'
-            . '&id_cart=' . $orderCartId
-            . '&id_module=' . $moduleId
-            . '&id_order=' . $orderId;
-
-        $cartMatches = ($sessionCartId > 0 && $sessionCartId === $orderCartId)
-            || ($returnCartId > 0 && $returnCartId === $orderCartId);
-        $customerMatches = $sessionCustomerId > 0 && $sessionCustomerId === $orderCustomerId;
-
-        if (($cartMatches || $customerMatches) && $secureKey !== '') {
-            $url .= '&key=' . $secureKey;
-        }
-
-        return $url;
     }
 }

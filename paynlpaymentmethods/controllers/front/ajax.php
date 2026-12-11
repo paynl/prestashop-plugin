@@ -2,7 +2,10 @@
 
 use PayNL\Sdk\Model\Request\TransactionRefundRequest;
 use PayNL\Sdk\Model\Request\OrderCaptureRequest;
+use PayNL\Sdk\Model\Pay\PayOrder;
+use PayNL\Sdk\Model\Pay\PayStatus;
 use PayNL\Sdk\Exception\PayException;
+use PayNL\Sdk\Util\Misc;
 use PaynlPaymentMethods\PrestaShop\PayHelper;
 use PaynlPaymentMethods\PrestaShop\PaymentMethod;
 use PaynlPaymentMethods\PrestaShop\Transaction;
@@ -10,21 +13,12 @@ use PaynlPaymentMethods\PrestaShop\Transaction;
 class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
 {
 
-    /**
-     * @return string
-     */
-    private function getCsrfToken(): string
-    {
-        $cookie = new Cookie('psAdmin');
-        return Tools::hash($cookie->id_employee . _COOKIE_KEY_ . 'paynl_ajax');
-    }
-
-    /**
-     * @return bool
-     */
     private function isCsrfTokenValid(): bool
     {
-        return hash_equals($this->getCsrfToken(), (string)Tools::getValue('csrf_token'));
+        $expectedToken = PayHelper::getAdminAjaxCsrfToken();
+        $submittedToken = Tools::getValue('csrf_token');
+
+        return $expectedToken !== '' && is_string($submittedToken) && hash_equals($expectedToken, $submittedToken);
     }
 
     /**
@@ -35,23 +29,31 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         parent::init();
 
         if (!$this->isAdminSessionValid()) {
-            header('HTTP/1.1 403 Forbidden');
-            $this->errors[] = $this->module->l('Access Denied: You do not have permission to access this page.');
-            $this->redirectWithNotifications('index.php');
-            exit();
+            http_response_code(403);
+            $this->returnResponse(false, 0, 'Invalid back-office session');
         }
     }
 
-    /**
-     * @return boolean
-     */
-    private function isAdminSessionValid()
+    private function isAdminSessionValid(): bool
     {
         $cookie = new Cookie('psAdmin');
-        if (isset($cookie->id_employee)) {
+
+        if ((int) $cookie->id_employee <= 0 || empty($cookie->passwd)
+            || !Employee::checkPassword((int) $cookie->id_employee, $cookie->passwd) || !$cookie->isSessionAlive()
+        ) {
+            return false;
+        }
+
+        if (!Configuration::get('PS_COOKIE_CHECKIP')) {
             return true;
         }
-        return false;
+
+        // PrestaShop 9's back office uses Symfony without trusting forwarded IPs.
+        $remoteAddr = version_compare(_PS_VERSION_, '9.0.0', '>=')
+            ? ($_SERVER['REMOTE_ADDR'] ?? '')
+            : Tools::getRemoteAddr();
+
+        return (int) $cookie->remote_addr === (int) ip2long($remoteAddr);
     }
 
     /**
@@ -59,13 +61,18 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
      */
     public function initContent(): void
     {
+        $callType = (string) Tools::getValue('calltype');
+        $method = $this->getAllowedMethod($callType);
+        if ($method && $method !== 'processFeatureRequest' && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            http_response_code(405);
+            header('Allow: POST');
+            $this->returnResponse(false, 0, 'Method not allowed');
+        }
+
         if (!$this->isCsrfTokenValid()) {
             header('HTTP/1.1 403 Forbidden');
             $this->returnResponse(false, 0, 'Invalid CSRF token');
         }
-
-        $callType = (string) Tools::getValue('calltype');
-        $method = $this->getAllowedMethod($callType);
 
         if (!$method) {
             $this->returnResponse(false, 0, 'Invalid action');
@@ -77,7 +84,15 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         }
 
         $prestaOrderId = (int) Tools::getValue('prestaorderid');
-        $amount = (float) Tools::getValue('amount');
+        $requestedAmount = Tools::getValue('amount', '');
+        $captureRemaining = $callType === 'capture' && $requestedAmount === '';
+        if (!$captureRemaining && (!is_string($requestedAmount)
+            || !preg_match('/\A[0-9]{1,14}(?:\.[0-9]{1,2})?\z/', $requestedAmount)
+            || (float) $requestedAmount <= 0)
+        ) {
+            $this->returnResponse(false, 0, 'Invalid payment amount');
+        }
+        $amount = (float) $requestedAmount;
         $module = $this->module;
         $helper = new PayHelper();
 
@@ -87,10 +102,41 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
                 throw new Exception('Order not found');
             }
 
+            $employee = new Employee((int) (new Cookie('psAdmin'))->id_employee);
+            if (!Validate::isLoadedObject($employee) || !$employee->hasAuthOnShop((int) $order->id_shop)) {
+                http_response_code(403);
+                $this->returnResponse(false, 0, 'Access denied to the order shop');
+            }
+
+            if (!$employee->isSuperAdmin() && !Access::isGranted('ROLE_MOD_TAB_ADMINORDERS_UPDATE', (int) $employee->id_profile)) {
+                http_response_code(403);
+                $this->returnResponse(false, 0, 'No permission to edit orders');
+            }
+
+            if ($order->module !== $module->name) {
+                http_response_code(403);
+                $this->returnResponse(false, 0, 'Order does not belong to the PAY module');
+            }
+
             $paymentCollection = $order->getOrderPayments();
             $orderPayment = reset($paymentCollection);
-            $transactionId = $orderPayment->transaction_id ?? '';
+            $transactionId = (string) ($orderPayment->transaction_id ?? '');
+            if ($transactionId !== '') {
+                $transaction = Transaction::get($transactionId);
+                if (!$transaction || (int) $transaction['cart_id'] !== (int) $order->id_cart
+                    || (int) $transaction['customer_id'] !== (int) $order->id_customer
+                ) {
+                    http_response_code(403);
+                    $this->returnResponse(false, 0, 'PAY transaction does not match the order');
+                }
+            } elseif (!$orderPayment || $callType !== 'pintransaction' || !in_array($order->payment, ['PIN', 'InStore payment'], true)) {
+                $this->returnResponse(false, 0, 'No PAY transaction found for this order');
+            }
+
             $currency = new Currency((int) $orderPayment->id_currency);
+            if (!Validate::isLoadedObject($currency) || (int) $currency->id !== (int) $order->id_currency) {
+                $this->returnResponse(false, 0, 'Payment currency does not match the order');
+            }
             $strCurrency = $currency->iso_code;
 
             $this->$method($prestaOrderId, $amount, $order, $transactionId, $strCurrency, $module);
@@ -98,6 +144,27 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
             $helper->payLog('Capture', "Failed trying to {$callType} {$amount} on ps-order id {$prestaOrderId}. Error: " . $e->getMessage());
             $this->returnResponse(false, 0, 'Could not find order');
         }
+    }
+
+    private function checkRefundBalance(Order $order, string $transactionId, float $amount, string $currency, $module): PayOrder
+    {
+        $payment = $module->getPayRefundOrder($transactionId, false);
+        $partlyRefunded = $payment->isRefundedPartial();
+        $refunded = $payment->getAmountRefunded();
+        if ($payment->getCurrency() !== $currency || (!$payment->isPaid() && !$partlyRefunded)
+            || ($partlyRefunded && $refunded <= 0)
+            || (int) $order->getCurrentState() === (int) Configuration::get('PS_OS_REFUND')
+        ) {
+            $this->returnResponse(false, 0, 'PAY payment does not allow this refund');
+        }
+
+        $paidCents = $payment->getCapturedAmount()?->getValue() ?: round($payment->getAmount() * 100);
+        $remainingCents = $paidCents - round(($refunded ?? 0) * 100);
+        if (round($amount * 100) > $remainingCents) {
+            $this->returnResponse(false, 0, 'Amount exceeds the remaining refund balance');
+        }
+
+        return $payment;
     }
 
     private function getAllowedMethod(string $callType): ?string
@@ -128,6 +195,7 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         $helper->payLog('Refund', "Trying to refund {$amount} {$strCurrency} on order {$prestaOrderId}", $cartId, $transactionId);
 
         try {
+            $this->checkRefundBalance($order, $transactionId, $amount, $strCurrency, $module);
             $request = new TransactionRefundRequest($transactionId, $amount, $strCurrency);
             $request->setConfig($helper->getConfig());
             $refund = $request->start();
@@ -156,6 +224,27 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         $helper->payLog('Capture', "Trying to capture {$amount} {$strCurrency} on order {$prestaOrderId}", $cartId, $transactionId);
 
         try {
+            $payment = $module->getPayOrder($transactionId, false);
+            $capturedCents = $payment->getCapturedAmount()?->getValue() ?? 0;
+            $authorizedCents = $payment->getAuthorizedAmount()?->getValue() ?: round($payment->getAmount() * 100);
+            $remainingCents = $authorizedCents - $capturedCents;
+            $captureRemaining = $amount === 0.0;
+            $canCapture = $captureRemaining
+                ? $payment->getStatusCode() === PayStatus::PARTLY_CAPTURED && $capturedCents > 0
+                : $payment->isAuthorized();
+
+            if (!$canCapture || $payment->getCurrency() !== $strCurrency || $remainingCents <= 0) {
+                $this->returnResponse(false, 0, 'PAY payment does not allow this capture');
+            }
+
+            $amountCents = round($amount * 100);
+            // The legacy capture endpoint always captures the full balance.
+            if (!$captureRemaining && ($amountCents > $remainingCents
+                || (!Misc::isTguTransaction($transactionId) && $amountCents != $remainingCents))
+            ) {
+                $this->returnResponse(false, 0, 'Amount does not match the available authorization');
+            }
+
             $request = new OrderCaptureRequest($transactionId, $amount);
             $request->setConfig($helper->getConfig());
             $capture = $request->start();
@@ -186,6 +275,21 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         $helper->payLog('Pintransaction', 'Trying to start a pin transaction from the admin ' . $amount . ' ' . $strCurrency . ' on prestashop-order id ' . $prestaOrderId, $cartId, $transactionId);
 
         try {
+            if ($transactionId !== '' || $order->hasBeenPaid()
+                || (int) $order->getCurrentState() !== (int) Configuration::get('PS_OS_CHEQUE')
+                || round($amount * 100) !== round($order->total_paid * 100)
+            ) {
+                $this->returnResponse(false, 0, 'Order is not awaiting a PIN payment for this amount');
+            }
+
+            $previous = Transaction::getByCartId($cartId);
+            if (!empty($previous['transaction_id'])) {
+                $payment = $module->getPayOrder((string) $previous['transaction_id'], false);
+                if (!$payment->isCancelled() && !$payment->isDenied() && !$payment->isVoided()) {
+                    $this->returnResponse(false, 0, 'A PIN payment already exists for this order');
+                }
+            }
+
             if (empty($returnUrl)) {
                 throw new \Exception('Return URL is empty');
             }
@@ -209,7 +313,7 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
             $cart = new Cart((int)$cartId);
 
             $payOrderId = $payTransaction->getOrderId();
-            Transaction::addTransaction($payOrderId, $cartId, $cart->id_customer, PaymentMethod::METHOD_PIN, $cart->getOrderTotal());
+            Transaction::addTransaction($payOrderId, $cartId, $cart->id_customer, PaymentMethod::METHOD_PIN, $amount, $order->reference);
 
             $helper->payLog('Pintransaction', 'Pin transaction in admin started with succes', $cartId, $payOrderId);
             $bResult = true;
@@ -217,7 +321,7 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
             $url = $payTransaction->getPaymentUrl();
         } catch (\Throwable $e) {
             $bResult = false;
-            $helper->payLog('Pintransaction', 'Pin transaction in admin failed: ' . $e->getMessage(), $cartId, $payOrderId);
+            $helper->payLog('Pintransaction', 'Pin transaction in admin failed: ' . $e->getMessage(), $cartId, $payOrderId ?? $transactionId);
             $message = 'Pin transaction in admin failed: ' . $e->getMessage();
         }
 
@@ -244,6 +348,15 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
         $helper->payLog('Retourpin', "Initiating retourpin for order {$prestaOrderId}: {$amount} {$strCurrency}", $cartId, $transactionId);
 
         try {
+            $payment = $this->checkRefundBalance($order, $transactionId, $amount, $strCurrency, $module);
+            $paymentMethod = (int) $payment->getPaymentMethod();
+            if (!$paymentMethod) {
+                $paymentMethod = (int) $module->getPayOrder($transactionId, false)->getPaymentMethod();
+            }
+            if ($paymentMethod !== PaymentMethod::METHOD_PIN) {
+                $this->returnResponse(false, 0, 'RetourPIN requires a PIN payment');
+            }
+
             $retourpin = new PayNL\Sdk\Model\Request\OrderCreateRequest();
             $retourpin->setConfig($helper->getConfig())
                 ->setServiceId(Configuration::get('PAYNL_SERVICE_ID'))

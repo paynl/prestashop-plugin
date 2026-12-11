@@ -56,46 +56,37 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
                     return;
                 }
             }
-            $sessionCart = $this->context->cart;
-            $sessionCartId = (int) ($sessionCart->id ?? 0);
-            $returnCartId = (int) $this->context->cookie->{PayHelper::RETURN_CART_COOKIE};
-            $sessionCustomerId = (int) ($this->context->customer->id ?? 0);
-            $orderCartId = (int) $transaction->getReference();
-            $orderId = Order::getIdByCartId($orderCartId);
+            $cartId = (int) $transaction->getReference();
+            $orderId = Order::getIdByCartId($cartId);
             if (empty($orderId) && $iAttempt < 1) {
                 return;
             }
 
-            $order = new Order((int) $orderId);
-            $orderCustomerId = 0;
-            $secureKey = '';
-            if (Validate::isLoadedObject($order)) {
-                $orderCustomerId = (int) $order->id_customer;
-                $cartMatches = ($sessionCartId > 0 && $sessionCartId === $orderCartId)
-                    || ($returnCartId > 0 && $returnCartId === $orderCartId);
-                $customerMatches = $sessionCustomerId > 0 && $sessionCustomerId === $orderCustomerId;
-                if ($cartMatches || $customerMatches) {
-                    $secureKey = (string) $order->secure_key;
-                }
+            $order = new Order($orderId);
+            $historyUrl = $this->context->link->getPageLink('history');
+            if (!Validate::isLoadedObject($order) || $order->module !== $module->name || (int) $order->id_shop !== (int) $this->context->shop->id) {
+                Tools::redirect($historyUrl);
             }
 
-            unset($this->context->cart);
-            unset($this->context->cookie->id_cart);
-            if ($secureKey !== '') {
-                unset($this->context->cookie->{PayHelper::RETURN_CART_COOKIE});
+            $fastCheckout = $transaction->isFastCheckout();
+            $customer = $this->context->customer;
+            $ownsOrder = !$fastCheckout && (int) $customer->id === (int) $order->id_customer && $customer->isLogged(true);
+            $guestId = (int) $this->context->cookie->id_guest;
+            if (!$ownsOrder && $guestId > 0) {
+                $orderCart = new Cart($cartId);
+                $ownsOrder = Validate::isLoadedObject($orderCart) && $guestId === (int) $orderCart->id_guest && ($fastCheckout || (new Customer((int) $order->id_customer))->isGuest());
             }
+            if (!$ownsOrder) {
+                Tools::redirect($historyUrl);
+            }
+
+            if ((int) $this->context->cookie->id_cart === $cartId) {
+                unset($this->context->cart, $this->context->cookie->id_cart);
+            }
+
             $this->order = $orderId;
 
-            Tools::redirect(PayHelper::orderConfirmationUrl(
-                $sessionCartId,
-                $returnCartId,
-                $orderCartId,
-                $sessionCustomerId,
-                $orderCustomerId,
-                (int) $this->module->id,
-                (int) $orderId,
-                $secureKey
-            ));
+            Tools::redirect('index.php?controller=order-confirmation&id_cart=' . $cartId . '&id_module=' . $module->id . '&id_order=' . $orderId . '&key=' . $order->secure_key);
         } else {
             # Delete old payment fee
             $this->context->cart->deleteProduct(Configuration::get('PAYNL_FEE_PRODUCT_ID'), 0);
@@ -107,7 +98,7 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
                 if ($this->paymentProfileId == '138') {
                     $this->createNewCart($this->context->cart);
                 } else {
-                    $this->restoreCart();
+                    $this->restoreCart($transaction->getReference());
                 }
                 $this->errors[] = $this->module->l('The payment has been canceled', 'finish');
                 $this->redirectWithNotifications('index.php?controller=order&step=1');
@@ -161,13 +152,21 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
         }
     }
 
-    public function restoreCart()
+    public function restoreCart(string $reference)
     {
-        $this->context->cookie->id_cart = $this->reference;
-        $cart = new Cart($this->context->cookie->id_cart);
+        $cartId = filter_var($reference, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($cartId === false) {
+            return;
+        }
 
-        if (Validate::isLoadedObject($cart) && $cart->id_guest == $this->context->cookie->id_guest) {
-            $this->context->cart = $cart; // Restore guest's cart
+        $cart = new Cart($cartId);
+        $ownsCart = (int) $cart->id_customer > 0
+            ? (int) $cart->id_customer === (int) $this->context->customer->id
+            : (int) $cart->id_guest > 0 && (int) $cart->id_guest === (int) $this->context->cookie->id_guest;
+
+        if (Validate::isLoadedObject($cart) && $ownsCart && (int) $cart->id_shop === (int) $this->context->shop->id && !$cart->orderExists()) {
+            $this->context->cookie->id_cart = $cartId;
+            $this->context->cart = $cart;
         } else {
             $debugText = 'Restoring cart failed: ' . PHP_EOL .
                 'cart  id_quest: ' . $cart->id_guest . PHP_EOL .

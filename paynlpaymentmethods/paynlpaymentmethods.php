@@ -56,7 +56,7 @@ class PaynlPaymentMethods extends PaymentModule
         $this->payConnection = new PayConnection();
         $this->name = 'paynlpaymentmethods';
         $this->tab = 'payments_gateways';
-        $this->version = '5.4.1';
+        $this->version = '5.5.0';
         $this->ps_versions_compliancy = array('min' => '8.0.0', 'max' => _PS_VERSION_);
         $this->author = 'Pay.';
         $this->controllers = array('startPayment', 'finish', 'exchange', 'payparts');
@@ -358,8 +358,6 @@ class PaynlPaymentMethods extends PaymentModule
             return;
         }
 
-        $cookie = new Cookie('psAdmin');
-
         # Check if the order is processed by Pay.
         if ($order->module !== 'paynlpaymentmethods') {
             return;
@@ -448,7 +446,7 @@ class PaynlPaymentMethods extends PaymentModule
         $amountPayFormatted = number_format($payOrderAmount, 2, ',', '.');
 
         $this->context->smarty->assign(array(
-          'paynl_ajax_csrf_token' => Tools::hash($cookie->id_employee . _COOKIE_KEY_ . 'paynl_ajax'),
+          'paynl_ajax_csrf_token' => PayHelper::getAdminAjaxCsrfToken($this->context->cookie),
           'lang' => $this->getMultiLang(),
           'this_version' => $this->version,
           'PrestaOrderId' => $orderId,
@@ -797,7 +795,8 @@ class PaynlPaymentMethods extends PaymentModule
         $trans['sdkCaching'] = $this->l('SDK Caching');
         $trans['sdkCachingSettings'] = $this->l('Caches connection data to reduce API calls.');
         $trans['sdkCachingTooltip'] = $this->l('Caches the connection information (API token, AT token, and SL code) for a short time so that every call made already has this information. This reduces the number of API calls and speeds up the checkout process.');
-        $trans['loggingSettings'] = $this->l('Log internal Pay. processing information.');
+        $trans['loggingSettings'] = $this->l('Enable logging for internal Pay. processing.');
+        $trans['loggingTooltip'] = $this->l('Enable logging of internal Pay. processing information. Logs can be found under Advanced Parameters > Logs. All Pay. log entries are prefixed with Pay. for easy identification.');
         $trans['testMode'] = $this->l('Test mode');
         $trans['testModeSettings'] = $this->l('Start transactions in sandbox mode for testing.');
         $trans['showImage'] = $this->l('Show images');
@@ -1006,20 +1005,28 @@ class PaynlPaymentMethods extends PaymentModule
             }
 
             if (!$payOrder->isRefundedFully() && ($payOrder->isPaid() || $payOrder->isAuthorized())) {
+                $transactionId = $payOrder->getOrderId();
+                $orderCurrency = new Currency($order->id_currency);
+                $payAmount = $payOrder->getAmount();
+                $orderPaymentIds = array_column($order->getOrderPayments(), 'transaction_id');
+                $orderPaymentIds[] = Transaction::getOrderTransactionId($order->reference, (int) $order->id_cart);
+
+                if (!in_array($transactionId, array_filter($orderPaymentIds), true) || round($payAmount * 100) !== round($order->total_paid * 100)|| $payOrder->getCurrency() !== $orderCurrency->iso_code) {
+                    PrestaShopLogger::addLog('PAY payment reconciliation failed for ' . $transactionId, 3, null, 'Order', (int) $order->id);
+                    return new ExchangeResponse(false, 'PAY payment does not match the order');
+                }
+
                 $dbTransaction = Transaction::get($transactionId);
-                if (empty($dbTransaction) && !empty($cartId)) {
-                    Transaction::updateTransactionIdByCartId($cartId, $transactionId);
+                if (!$dbTransaction) {
+                    Transaction::addTransaction(
+                        $transactionId,
+                        $order->id_cart,
+                        $order->id_customer,
+                        $profileId ?: PaymentMethod::METHOD_CREDITCARDS_GROUPED,
+                        $payAmount,
+                        $order->reference
+                    );
                     $dbTransaction = Transaction::get($transactionId);
-                    if (empty($dbTransaction)) {
-                        Transaction::addTransaction(
-                            $transactionId,
-                            $cartId,
-                            $cart->id_customer,
-                            $profileId ?: PaymentMethod::METHOD_CREDITCARDS_GROUPED,
-                            $amountPaid
-                        );
-                        $dbTransaction = Transaction::get($transactionId);
-                    }
                 }
                 $dbTransactionId = $dbTransaction['payment_option_id'] ?? null;
                 if ($profileId != $dbTransactionId && Configuration::get('PAYNL_AUTO_FOLLOW_PAYMENT_METHOD')) {
@@ -1027,7 +1034,7 @@ class PaynlPaymentMethods extends PaymentModule
                     $paymentMethodName = PaymentMethod::getName($transactionId, $profileId);
                     $this->helper->payLog('processPayment (follow payment method)', $transactionId . ' - When processing order: ' . $orderId . ' the original payment method id: ' . $dbTransactionId . ' was changed to: ' . $profileId); // phpcs:ignore
                 }
-                $this->processingHelper->registerPayments($order, $transactionId, $payPayments, $paymentMethodName, $amountPaid);
+                $this->processingHelper->registerPayments($order, $transactionId, $payPayments, $paymentMethodName, $payAmount);
             }
 
             $this->updateOrderHistory($order->id, $arrOrderState['id'], $cartId, $transactionId);
@@ -1075,6 +1082,7 @@ class PaynlPaymentMethods extends PaymentModule
                             );
                         }
                     }
+                    Transaction::bindToOrder($transactionId, (int) $cartId, $order->reference);
 
                     if (count($payPayments) > 1) {
                         $totalRegistered = $this->processingHelper->registerPayments($order, $transactionId, $payPayments, $paymentMethodName, $amountPaid);
@@ -1110,32 +1118,21 @@ class PaynlPaymentMethods extends PaymentModule
     {
         $data = $payOrder->getFastCheckoutData();
 
-        $id_customer = Customer::customerExists($data['customer']['email'], true);
-        if ($id_customer) {
-            $customer = new Customer($id_customer);
-        }
-
-        if (empty($customer) || !Validate::isLoadedObject($customer)) {
-            $customer = new Customer();
-            $customer->is_guest = 1;
-        }
-
+        $customer = new Customer();
+        $customer->is_guest = 1;
         $customer->firstname = $data['customer']['firstName'];
         $customer->lastname = $data['customer']['lastName'];
-        if (!$id_customer) {
-            $customer->email = $data['customer']['email'];
-            $customer->passwd = Tools::hash(Tools::passwdGen());
+        $customer->email = $data['customer']['email'];
+        $customer->passwd = Tools::hash(Tools::passwdGen());
+        if (!$customer->save()) {
+            throw new Exception('Could not save Fast Checkout guest customer.');
         }
-        $customer->save();
 
-        $cart->id_customer = (int)$customer->id;
+        $cart->id_customer = (int) $customer->id;
+        $cart->secure_key = $customer->secure_key;
         $cart->update();
 
-        if (method_exists($this->context, 'updateCustomer')) {
-            $this->context->updateCustomer($customer);
-        } else {
-            CustomerUpdater::updateContextCustomer($this->context, $customer);
-        }
+        $this->context->customer = $customer;
 
         $addressDataShipping = [
             'firstname' => (!empty($data['shippingAddress']['firstName'])) ? $data['shippingAddress']['firstName'] : $data['customer']['firstName'],
@@ -1241,10 +1238,10 @@ class PaynlPaymentMethods extends PaymentModule
      * @return \PayNL\Sdk\Model\Pay\PayOrder
      * @throws \PayNL\Sdk\Exception\PayException
      */
-    public function getPayOrder(string $transactionId): \PayNL\Sdk\Model\Pay\PayOrder
+    public function getPayOrder(string $transactionId, bool $useCache = true): \PayNL\Sdk\Model\Pay\PayOrder
     {
         $request = new PayNL\Sdk\Model\Request\OrderStatusRequest($transactionId);
-        return $request->setConfig($this->helper->getConfig())->start();
+        return $request->setConfig($this->getPayStatusConfig($useCache))->start();
     }
 
     /**
@@ -1252,10 +1249,17 @@ class PaynlPaymentMethods extends PaymentModule
      * @return \PayNL\Sdk\Model\Pay\PayOrder
      * @throws \PayNL\Sdk\Exception\PayException
      */
-    public function getPayRefundOrder(string $transactionId): \PayNL\Sdk\Model\Pay\PayOrder
+    public function getPayRefundOrder(string $transactionId, bool $useCache = true): \PayNL\Sdk\Model\Pay\PayOrder
     {
         $request = new PayNL\Sdk\Model\Request\TransactionStatusRequest($transactionId);
-        return $request->setConfig($this->helper->getConfig())->start();
+        return $request->setConfig($this->getPayStatusConfig($useCache))->start();
+    }
+
+    private function getPayStatusConfig(bool $useCache): \PayNL\Sdk\Config\Config
+    {
+        $config = $this->helper->getConfig();
+
+        return $useCache ? $config : $config->setCaching(false);
     }
 
     /**
@@ -1317,10 +1321,15 @@ class PaynlPaymentMethods extends PaymentModule
         }
         $paymentMethodSettings = PaymentMethod::getPaymentMethodSettings($payment_option_id);
 
-        $paymentLocation = ((array) $paymentMethodSettings)['payment_location'] ?? null;
+        $paymentLocation = $paymentMethodSettings->payment_location ?? null;
 
-        if (($parameters['pinMoment'] ?? '') == 'backorder' || $paymentLocation == 'backorder') {
-            $this->createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings);
+        if (($parameters['pinMoment'] ?? null) === 'backorder' || $paymentLocation === 'backorder') {
+            # Controleer bij het bestellen opnieuw of betalen bij afhalen mag.
+            if (!$this->paymentMethodsHelper->canPayAtPickup($cart, $paymentMethodSettings)) {
+                throw new Exception($this->l('This payment method is not available.'));
+            }
+
+            $this->createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings, payAtPickup: true);
             $orderId = Order::getIdByCartId($cartId);
             $customer = new Customer($cart->id_customer);
             $module = Module::getInstanceByName('paynlpaymentmethods');
@@ -1403,7 +1412,7 @@ class PaynlPaymentMethods extends PaymentModule
         $this->context->cookie->write();
 
         if ($this->shouldValidateOnStart($payment_option_id, $objPaymentMethod)) {
-            $this->createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings);
+            $this->createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings, $payTransactionId);
         } else {
             $this->helper->payLog('startPayment', 'Not pre-creating the order, waiting for payment.', $cartId, $payTransactionId);
         }
@@ -1411,7 +1420,7 @@ class PaynlPaymentMethods extends PaymentModule
         return $payTransaction->getPaymentUrl();
     }
 
-    public function createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings, $payTransactionId = null)
+    public function createPrestashopOrder($payment_option_id, $cartId, $cart, $paymentMethodSettings, $payTransactionId = null, bool $payAtPickup = false)
     {
         $this->helper->payLog('startPayment', 'Pre-Creating order for pp : ' . $payment_option_id, $cartId, $payTransactionId);
 
@@ -1428,7 +1437,9 @@ class PaynlPaymentMethods extends PaymentModule
         $orderPayment = new OrderPayment();
         $orderPayment->order_reference = $order->reference;
         $orderPayment->payment_method = $paymentMethodName;
-        $orderPayment->amount = $cart->getOrderTotal();
+        # De winkelier heeft deze regel nodig om de pinbetaling te starten.
+        # Bij afhalen staat er eerst 0, want de klant heeft nog niets betaald.
+        $orderPayment->amount = $payAtPickup ? 0 : $cart->getOrderTotal();
         $orderPayment->transaction_id = $payTransactionId;
         $orderPayment->id_currency = $cart->id_currency;
         $orderPayment->conversion_rate = (float) $order->conversion_rate;
@@ -1805,10 +1816,9 @@ class PaynlPaymentMethods extends PaymentModule
         $this->context->controller->addJs($this->_path . 'views/js/jquery-ui/jquery-ui.js');
         $this->context->controller->addCss($this->_path . 'css/admin523.css');
 
-        $cookie = new Cookie('psAdmin');
         $this->smarty->assign(array(
           'ajaxURL' => $this->context->link->getModuleLink($this->name, 'ajax', array(), true),
-          'paynl_ajax_csrf_token' => Tools::hash($cookie->id_employee . _COOKIE_KEY_ . 'paynl_ajax'),
+          'paynl_ajax_csrf_token' => PayHelper::getAdminAjaxCsrfToken($this->context->cookie),
         ));
         return $this->display(__FILE__, 'admin_featurerequest.tpl');
     }

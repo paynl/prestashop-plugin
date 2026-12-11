@@ -32,10 +32,11 @@ class Transaction
      * @param int $customer_id
      * @param int $payment_option_id
      * @param float $amount
+     * @param string|null $orderReference
      * @return void
      * @throws \PrestaShopDatabaseException
      */
-    public static function addTransaction($transaction_id, $cart_id, $customer_id, $payment_option_id, $amount)
+    public static function addTransaction($transaction_id, $cart_id, $customer_id, $payment_option_id, $amount, ?string $orderReference = null)
     {
         $db = Db::getInstance();
 
@@ -44,10 +45,29 @@ class Transaction
             'cart_id' => $cart_id,
             'customer_id' => $customer_id,
             'payment_option_id' => $payment_option_id,
-            'amount' => $amount
+            'amount' => $amount,
+            'order_reference' => pSQL($orderReference ?? ''),
         );
 
         $db->insert('pay_transactions', $data);
+    }
+
+    public static function bindToOrder(string $transactionId, int $cartId, string $orderReference): void
+    {
+        Db::getInstance()->update(
+            'pay_transactions',
+            ['order_reference' => pSQL($orderReference)],
+            "transaction_id = '" . pSQL($transactionId) . "' AND cart_id = " . $cartId
+        );
+    }
+
+    public static function getOrderTransactionId(string $orderReference, int $cartId): ?string
+    {
+        return Db::getInstance()->getValue(
+            "SELECT transaction_id FROM `" . _DB_PREFIX_ . "pay_transactions`"
+            . " WHERE order_reference = '" . pSQL($orderReference) . "' AND cart_id = " . $cartId
+            . " ORDER BY id DESC"
+        ) ?: null;
     }
 
     /**
