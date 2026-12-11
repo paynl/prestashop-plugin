@@ -56,39 +56,37 @@ class PaynlPaymentMethodsFinishModuleFrontController extends ModuleFrontControll
                     return;
                 }
             }
-            if (empty($cart->id_customer)) {
-                $cart = $this->context->cart;
-            }
-            unset($this->context->cart);
-            unset($this->context->cookie->id_cart);
-
-            $cartId = $transaction->getReference();
+            $cartId = (int) $transaction->getReference();
             $orderId = Order::getIdByCartId($cartId);
             if (empty($orderId) && $iAttempt < 1) {
                 return;
             }
 
-            if ($transaction->isFastCheckout()) {
-                $order = new Order($orderId);
-                $orderCart = new Cart((int) $cartId);
-                $guestId = (int) $this->context->cookie->id_guest;
-                if (!$guestId || $guestId !== (int) $orderCart->id_guest || !Validate::isLoadedObject($order) || $order->module !== $this->module->name) {
-                    Tools::redirect($this->context->link->getPageLink('history'));
-                }
-                $secureKey = $order->secure_key;
-            } else {
-                $customer = new Customer($cart->id_customer);
-                if (!Validate::isLoadedObject($customer)) {
-                    $order = new Order($orderId);
-                    if (Validate::isLoadedObject($order)) {
-                        $customer = new Customer((int) $order->id_customer);
-                    }
-                }
-                $secureKey = $customer->secure_key;
+            $order = new Order($orderId);
+            $historyUrl = $this->context->link->getPageLink('history');
+            if (!Validate::isLoadedObject($order) || $order->module !== $module->name || (int) $order->id_shop !== (int) $this->context->shop->id) {
+                Tools::redirect($historyUrl);
             }
+
+            $fastCheckout = $transaction->isFastCheckout();
+            $customer = $this->context->customer;
+            $ownsOrder = !$fastCheckout && (int) $customer->id === (int) $order->id_customer && $customer->isLogged(true);
+            $guestId = (int) $this->context->cookie->id_guest;
+            if (!$ownsOrder && $guestId > 0) {
+                $orderCart = new Cart($cartId);
+                $ownsOrder = Validate::isLoadedObject($orderCart) && $guestId === (int) $orderCart->id_guest && ($fastCheckout || (new Customer((int) $order->id_customer))->isGuest());
+            }
+            if (!$ownsOrder) {
+                Tools::redirect($historyUrl);
+            }
+
+            if ((int) $this->context->cookie->id_cart === $cartId) {
+                unset($this->context->cart, $this->context->cookie->id_cart);
+            }
+
             $this->order = $orderId;
 
-            Tools::redirect('index.php?controller=order-confirmation&id_cart=' . $cartId . '&id_module=' . $this->module->id . '&id_order=' . $orderId . '&key=' . $secureKey);
+            Tools::redirect('index.php?controller=order-confirmation&id_cart=' . $cartId . '&id_module=' . $module->id . '&id_order=' . $orderId . '&key=' . $order->secure_key);
         } else {
             # Delete old payment fee
             $this->context->cart->deleteProduct(Configuration::get('PAYNL_FEE_PRODUCT_ID'), 0);
