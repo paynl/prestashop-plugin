@@ -40,7 +40,6 @@ class LogoHelper
      * Save logo
      *
      * @param $imagePath
-     * @param bool $force
      * @return void
      */
     public function saveLogo($imagePath): void
