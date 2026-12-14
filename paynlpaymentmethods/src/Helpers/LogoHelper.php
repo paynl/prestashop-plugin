@@ -13,6 +13,7 @@ use Tools;
 class LogoHelper
 {
     const IMAGE_PATH = '/modules/paynlpaymentmethods/views/cache/images';
+    const PLACEHOLDER_URL = 'https://static.pay.nl/brand/icon_pay_standard.svg';
     private PayHelper $helper;
 
     public function __construct()
@@ -39,18 +40,18 @@ class LogoHelper
      * Save logo
      *
      * @param $imagePath
+     * @param bool $force
      * @return void
      */
-    public function saveLogo($imagePath): void
+    public function saveLogo($imagePath, bool $force = false): void
     {
         $path = _PS_ROOT_DIR_ . LogoHelper::IMAGE_PATH;
-        if (file_exists($path . $imagePath) && (time() - filemtime($path . $imagePath) < 86400)) {
+        if (!$force && file_exists($path . $imagePath) && (time() - filemtime($path . $imagePath) < 86400)) {
             return;
         }
         $imageUrl = 'https://static.pay.nl/' . $imagePath;
-        $result = $this->downloadImage($imageUrl, $path, $imagePath);
-        if(!$result) {
-            $this->helper->payLog('downloadImage', sprintf('Could not download/save image. URL: %s | Path: %s | File: %s', $imageUrl, $path, $imagePath));
+        if (!$this->downloadImage($imageUrl, $path, $imagePath)) {
+            $this->downloadImage(self::PLACEHOLDER_URL, $path, $imagePath);
         }
     }
 
@@ -67,7 +68,7 @@ class LogoHelper
         paydbg('downloadImage()');
 
         $data = Tools::file_get_contents($url);
-        if ($data === false) {
+        if ($data === false || stripos((string)$data, '<svg') === false) {
             return false;
         }
 
