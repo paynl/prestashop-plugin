@@ -37,6 +37,7 @@
                                     <input type="text" value="{$paymentmethod->name}" name="name">
                                     <p class="help-block">
                                         {l s='The name of the payment method' mod='paynlpaymentmethods'}
+                                        {l s='A translation overrides this text at checkout. Clear the translation to use this text.' mod='paynlpaymentmethods'}
                                     </p>
                                     {if isset($languages) && count($languages) > 0}
                                         <div class="translations">
@@ -64,6 +65,7 @@
                                     <input type="text" value="{$paymentmethod->description}" name="description">                             
                                     <p class="help-block">
                                         {l s='Short description for the paymentmethod, Will be shown on selection of the payment method' mod='paynlpaymentmethods'}
+                                        {l s='A translation overrides this text at checkout. Clear the translation to use this text.' mod='paynlpaymentmethods'}
                                     </p>
                                     {if isset($languages) && count($languages) > 0}
                                         <div class="translations">

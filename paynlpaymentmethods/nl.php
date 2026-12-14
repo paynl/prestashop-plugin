@@ -118,6 +118,7 @@ $_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_0da8d9a75492046b
 $_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_49ee3087348e8d44e1feda1917443987'] = 'Naam';
 $_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_9444baf5ee361fb18f91039baab7df9c'] = 'De naam van de betaalmethode';
 $_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_0b8d92bc19b720bb1065649535463409'] = 'Vertalingen';
+$_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_7c97da8bdd78bad42f110fd059e82c18'] = 'Een vertaling heeft voorrang bij het afrekenen. Maak de vertaling leeg om deze tekst te gebruiken.';
 $_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_b5a7adde1af5c87d7fd797b6245c2a39'] = 'Omschrijving';
 $_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_a6d47252e5fb1d1b230be745403bc8cc'] = 'Korte beschrijving van de betaalmethode, dit wordt getoond wanneer de betaalmethode geselecteerd is.';
 $_MODULE['<{paynlpaymentmethods}prestashop>admin_paymentmethods_9f6e99bdd4184b83dc478d0ab1b4cbf7'] = 'Minimum bedrag';
