@@ -1346,12 +1346,6 @@ class PaynlPaymentMethods extends PaymentModule
             $this->helper->payLog('startPayment', 'Could not add payment fee: ' . $e->getMessage(), $cartId);
         }
 
-        $description = $cartId;
-
-        if (Configuration::get('PAYNL_DESCRIPTION_PREFIX')) {
-            $description = Configuration::get('PAYNL_DESCRIPTION_PREFIX') . $description;
-        }
-
         if (!empty($parameters['fastcheckout']) && $parameters['fastcheckout'] === true) {
             $request->enableFastCheckout();
         }
@@ -1363,7 +1357,7 @@ class PaynlPaymentMethods extends PaymentModule
         $request->setPaymentMethodId($payment_option_id);
 
         $request->setTestmode(PayHelper::isTestMode());
-        $request->setDescription($description);
+        $request->setDescription(PayHelper::getPaymentDescription($cartId));
         $request->setReference($cart->id);
         $request->setStats((new PayNL\Sdk\Model\Stats)->setExtra1($cart->id)->setObject($this->helper->getObjectInfo($this)));
 

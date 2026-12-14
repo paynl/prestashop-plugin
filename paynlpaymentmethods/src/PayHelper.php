@@ -10,6 +10,11 @@ class PayHelper
 {
     private $payLogEnabled = null;
 
+    public static function getPaymentDescription(int $cartId): string
+    {
+        return (Configuration::get('PAYNL_DESCRIPTION_PREFIX') ?: '') . $cartId;
+    }
+
     public static function getAdminAjaxCsrfToken(?\Cookie $cookie = null): string
     {
         $sessionToken = ($cookie ?? new \Cookie('psAdmin'))->session_token;

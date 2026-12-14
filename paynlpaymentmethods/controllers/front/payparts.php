@@ -129,7 +129,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
             $request->setReturnUrl($returnUrl);
             $request->setExchangeUrl($exchangeUrl);
             $request->setAmount(Amount::fromCents($totalCents, (string)$currency->iso_code));
-            $request->setDescription('Credit Card Order ' . $cart->id);
+            $request->setDescription(PayHelper::getPaymentDescription($cart->id));
             $request->setReference((string)$cart->id);
             $request->setExpire(gmdate('Y-m-d\TH:i:s\Z', strtotime('+1 hour')));
             $request->setCustomer($sessionCustomer);
