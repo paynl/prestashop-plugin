@@ -13,6 +13,7 @@ use Tools;
 class LogoHelper
 {
     const IMAGE_PATH = '/modules/paynlpaymentmethods/views/cache/images';
+    const PLACEHOLDER_URL = 'https://static.pay.nl/brand/icon_pay_standard.svg';
     private PayHelper $helper;
 
     public function __construct()
@@ -50,7 +51,8 @@ class LogoHelper
         $imageUrl = 'https://static.pay.nl/' . $imagePath;
         $result = $this->downloadImage($imageUrl, $path, $imagePath);
         if(!$result) {
-            $this->helper->payLog('downloadImage', sprintf('Could not download/save image. URL: %s | Path: %s | File: %s', $imageUrl, $path, $imagePath));
+            $this->downloadImage(self::PLACEHOLDER_URL, $path, $imagePath);
+            $this->helper->payLog('downloadImage', sprintf('Could not download/save logo, downloaded placeholder instead. URL: %s | Path: %s | File: %s', $imageUrl, $path, $imagePath));
         }
     }
 
@@ -67,7 +69,7 @@ class LogoHelper
         paydbg('downloadImage()');
 
         $data = Tools::file_get_contents($url);
-        if ($data === false) {
+        if ($data === false || stripos((string)$data, '<svg') === false) {
             return false;
         }
 
