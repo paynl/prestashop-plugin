@@ -51,8 +51,6 @@ class FormHelper
     public function getAccountFields($module)
     {
         $l = $module->payTranslations();
-        $redownloadUrl = $module->getContext()->link->getAdminLink('AdminModules', true)
-            . '&configure=' . $module->name . '&btnRedownloadLogos=1';
 
         return array(
           'form' => array(
@@ -339,15 +337,6 @@ class FormHelper
                             'label' => $l['disabled']
                         )
                     ),
-                ),
-                array(
-                    'type' => 'html',
-                    'name' => 'PAYNL_REDOWNLOAD_LOGOS',
-                    'form_group_class' => 'advancedSetting',
-                    'label' => $l['redownloadLogosLabel'],
-                    'desc' => $l['redownloadLogosDesc'],
-                    'html_content' => '<a class="btn btn-default" href="' . htmlspecialchars($redownloadUrl) . '">'
-                        . $l['redownloadLogos'] . '</a>',
                 ),
                 array(
                     'type' => 'hidden',

@@ -834,9 +834,6 @@ class PaynlPaymentMethods extends PaymentModule
         $trans['expireTime'] = $this->l('Expire time');
         $trans['expireTimeSettings'] = $this->l('The expiration time (in minutes) that determines when a transaction will expire after being created.');
         $trans['expireTimeTooltip'] = $this->l('Specify how long a transaction remains valid until the pending transaction is canceled. Pay. normally automatically cancels the transaction after 4 hours. By specifying a time (in minutes) this can be customized and once expired, the system will automatically trigger a cancel exchange process. This applies to all payment methods.');
-        $trans['redownloadLogos'] = $this->l('Download logos again');
-        $trans['redownloadLogosLabel'] = $this->l('Redownload logos');
-        $trans['redownloadLogosDesc'] = $this->l('Click this button to redownload the logos and save them to the cache. If a Pay. logo is still visible, please contact us so we can make the logo available for download.');
 
         return $trans;
     }
@@ -1799,15 +1796,6 @@ class PaynlPaymentMethods extends PaymentModule
             }
         } catch (\Exception  $e) {
             $this->adminDisplayWarning($e->getMessage());
-        }
-
-        if (Tools::isSubmit('btnRedownloadLogos')) {
-            foreach ($this->avMethods as $method) {
-                if (!empty($method->image_path)) {
-                    $this->logoHelper->saveLogo($method->image_path, true);
-                }
-            }
-            $processingHtml .= $this->displayConfirmation($this->l('Payment method logos downloaded.'));
         }
 
         if ($payMethods === false) {

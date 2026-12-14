@@ -43,15 +43,17 @@ class LogoHelper
      * @param bool $force
      * @return void
      */
-    public function saveLogo($imagePath, bool $force = false): void
+    public function saveLogo($imagePath): void
     {
         $path = _PS_ROOT_DIR_ . LogoHelper::IMAGE_PATH;
-        if (!$force && file_exists($path . $imagePath) && (time() - filemtime($path . $imagePath) < 86400)) {
+        if (file_exists($path . $imagePath) && (time() - filemtime($path . $imagePath) < 86400)) {
             return;
         }
         $imageUrl = 'https://static.pay.nl/' . $imagePath;
-        if (!$this->downloadImage($imageUrl, $path, $imagePath)) {
+        $result = $this->downloadImage($imageUrl, $path, $imagePath);
+        if(!$result) {
             $this->downloadImage(self::PLACEHOLDER_URL, $path, $imagePath);
+            $this->helper->payLog('downloadImage', sprintf('Could not download/save logo, downloaded placeholder instead. URL: %s | Path: %s | File: %s', $imageUrl, $path, $imagePath));
         }
     }
 
