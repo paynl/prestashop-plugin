@@ -61,13 +61,28 @@ class Transaction
         );
     }
 
-    public static function getOrderTransactionId(string $orderReference, int $cartId): ?string
+    public static function getOrderTransactionId(string $orderReference, int $cartId, ?int $customerId = null): ?string
     {
         return Db::getInstance()->getValue(
             "SELECT transaction_id FROM `" . _DB_PREFIX_ . "pay_transactions`"
             . " WHERE order_reference = '" . pSQL($orderReference) . "' AND cart_id = " . $cartId
+            . ($customerId !== null ? " AND customer_id = " . $customerId : '')
             . " ORDER BY id DESC"
         ) ?: null;
+    }
+
+    /**
+     * @return string|null An empty ID allows PIN initiation. Null indicates an unverified payment suffix.
+     */
+    public static function getPayOrderId(\Order $order, $orderPayment): ?string
+    {
+        $paymentId = (string) ($orderPayment->transaction_id ?? '');
+        if (!preg_match('/\A(.+)_[1-9][0-9]*\z/', $paymentId, $matches)) {
+            return $paymentId;
+        }
+
+        $payId = self::getOrderTransactionId($order->reference, (int) $order->id_cart, (int) $order->id_customer);
+        return $payId === $matches[1] ? $payId : null;
     }
 
     /**

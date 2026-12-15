@@ -120,9 +120,9 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
 
             $paymentCollection = $order->getOrderPayments();
             $orderPayment = reset($paymentCollection);
-            $transactionId = (string) ($orderPayment->transaction_id ?? '');
+            $transactionId = Transaction::getPayOrderId($order, $orderPayment);
             if ($transactionId !== '') {
-                $transaction = Transaction::get($transactionId);
+                $transaction = $transactionId === null ? null : Transaction::get($transactionId);
                 if (!$transaction || (int) $transaction['cart_id'] !== (int) $order->id_cart
                     || (int) $transaction['customer_id'] !== (int) $order->id_customer
                 ) {
