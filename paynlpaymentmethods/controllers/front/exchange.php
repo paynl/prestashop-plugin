@@ -35,7 +35,8 @@ class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontContro
             if ($isSigned) {
                 $this->checkProcessing($exchange);
             }
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            PrestaShopLogger::addLog('PAY exchange verification [' . ($this->payOrderId ?? 'unknown') . '] ' . $e->getMessage(), 3);
             $exchange->setResponse(false, self::ERROR_MESSAGE);
             return;
         }
@@ -50,7 +51,8 @@ class PaynlPaymentMethodsExchangeModuleFrontController extends ModuleFrontContro
             $helper->payLog('exchange', ' state: ' . $exchange->getAction());
             try {
                 $eResponse = $this->module->processPayment($this->payOrderId, $payOrder);
-            } catch (Throwable) {
+            } catch (Throwable $e) {
+                PrestaShopLogger::addLog('PAY exchange processPayment [' . $this->payOrderId . '] ' . $e->getMessage(), 3);
                 $eResponse = new ExchangeResponse(false, self::ERROR_MESSAGE);
             }
         }
