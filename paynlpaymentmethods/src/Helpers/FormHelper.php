@@ -365,7 +365,7 @@ class FormHelper
     {
         $paymentMethods = json_encode($module->avMethods);
         $showImage = Configuration::get('PAYNL_SHOW_IMAGE');
-        $standardStyle = Configuration::get('PAYNL_STANDARD_STYLE');
+        $standardStyle = Configuration::get('PAYNL_STANDARD_STYLE', null, null, null, 1);
         $followPaymentMethod = Configuration::get('PAYNL_AUTO_FOLLOW_PAYMENT_METHOD');
 
         if ($followPaymentMethod === false) {

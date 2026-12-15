@@ -145,7 +145,9 @@ class PaynlPaymentMethods extends PaymentModule
 
 
         $this->context->controller->addJs($this->_path . 'views/js/PAY_checkout.js');
-        $this->context->controller->addCSS($this->_path . 'views/css/PAY_checkout.css');
+        if (Configuration::get('PAYNL_STANDARD_STYLE', null, null, null, 1)) {
+            $this->context->controller->addCSS($this->_path . 'views/css/PAY_checkout.css');
+        }
         $this->context->controller->addJs($this->_path . 'views/js/fastcheckout.js');
         $this->context->controller->addCSS($this->_path . 'views/css/fastcheckout.css');
 
@@ -1344,12 +1346,6 @@ class PaynlPaymentMethods extends PaymentModule
             $this->helper->payLog('startPayment', 'Could not add payment fee: ' . $e->getMessage(), $cartId);
         }
 
-        $description = $cartId;
-
-        if (Configuration::get('PAYNL_DESCRIPTION_PREFIX')) {
-            $description = Configuration::get('PAYNL_DESCRIPTION_PREFIX') . $description;
-        }
-
         if (!empty($parameters['fastcheckout']) && $parameters['fastcheckout'] === true) {
             $request->enableFastCheckout();
         }
@@ -1361,7 +1357,7 @@ class PaynlPaymentMethods extends PaymentModule
         $request->setPaymentMethodId($payment_option_id);
 
         $request->setTestmode(PayHelper::isTestMode());
-        $request->setDescription($description);
+        $request->setDescription(PayHelper::getPaymentDescription($cartId));
         $request->setReference($cart->id);
         $request->setStats((new PayNL\Sdk\Model\Stats)->setExtra1($cart->id)->setObject($this->helper->getObjectInfo($this)));
 
@@ -1543,7 +1539,7 @@ class PaynlPaymentMethods extends PaymentModule
           'name_de' => $method->getName('de_DE'),
           'description' => $method->getDescription(),
           'description_en' =>  $method->getDescription('en_GB'),
-          'description_nl' => $method->getDescription('en_GB'),
+          'description_nl' => $method->getDescription('nl_NL'),
           'description_de' => $method->getDescription('de_DE'),
           'min_amount' => ($method->getMinAmount() / 100),
           'max_amount' => ($method->getMaxAmount() / 100),

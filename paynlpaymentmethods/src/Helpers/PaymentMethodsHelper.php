@@ -236,7 +236,7 @@ class PaymentMethodsHelper
             'name_de' => $method->getName('de_DE'),
             'description' => $method->getDescription(),
             'description_en' => $method->getDescription('en_GB'),
-            'description_nl' => $method->getDescription('en_GB'),
+            'description_nl' => $method->getDescription('nl_NL'),
             'description_de' => $method->getDescription('de_DE'),
             'min_amount' => ($method->getMinAmount() / 100),
             'max_amount' => ($method->getMaxAmount() / 100),

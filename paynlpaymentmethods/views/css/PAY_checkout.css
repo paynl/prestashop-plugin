@@ -84,6 +84,10 @@
     max-height: 35px;
     object-fit: scale-down;
 }
+.paynl-payparts .checkout-label {
+    text-align: left;
+    margin-bottom: 0;
+}
 .payment-options .paynl_payment_description {
     margin-bottom: 40px;
 }
