@@ -235,6 +235,7 @@ jQuery(document).ready(function () {
     function doRequest(ajaxurl, data, payOption, lang_succes, actionButton, lang_button, lang_couldnotprocess, errorMessage)
     {
         var csrf = jQuery('#csrf').val();
+        const isRefund = data.calltype === 'refund';
         jQuery.extend(data, {csrf_token: csrf});
 
         setTimeout(function () {
@@ -252,7 +253,7 @@ jQuery(document).ready(function () {
                         jQuery(payOption).text(lang_succes);
                     } else {
                         jQuery(actionButton).text(lang_button);
-                        alert(lang_couldnotprocess);
+                        alert(isRefund && data.message ? data.message : lang_couldnotprocess);
                     }
                 },
                 error: function (xhr) {

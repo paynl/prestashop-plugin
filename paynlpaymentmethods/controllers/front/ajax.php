@@ -203,8 +203,19 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
             $helper->payLog('Refund', 'Refund success: ' . $refund->getDescription(), $cartId, $transactionId);
             $this->returnResponse(true, $refund->getAmountRefunded()->getValue(), 'successfully_refunded');
         } catch (PayException $e) {
-            $helper->payLog('Refund', 'Refund failed: ' . $e->getMessage(), $cartId, $transactionId);
-            $this->returnResponse(false, 0, 'could_not_process_refund');
+            $stage = isset($request) ? $module->l('Refund') : $module->l('Payment status check');
+            $helper->payLog('Refund', "Refund failed ($stage, HTTP {$e->getCode()}): " . $e->getMessage(), $cartId, $transactionId);
+            $message = match (true) {
+                $e->getCode() === 401 => $module->l('Pay. could not authenticate the API token. Check the API credentials.'),
+                $e->getCode() === 403 => $module->l('Pay. denied access. Check the API token permissions for this sales location.'),
+                $e->getPayCode() === 'PAY-14' => $module->l('Refunds cannot be processed in quick succession.'),
+                default => $e->getFriendlyMessage(),
+            };
+            $codes = array_filter([
+                $e->getPayCode() !== 'PAY-0' ? $e->getPayCode() : null,
+                $e->getCode() ? 'HTTP ' . $e->getCode() : null,
+            ]);
+            $this->returnResponse(false, 0, $stage . ' - ' . $message . ($codes ? ' (' . implode(', ', $codes) . ')' : ''));
         }
     }
 

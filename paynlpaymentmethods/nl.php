@@ -25,6 +25,10 @@ $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_ba0053da13086c545
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_b11ef69cb49e78a612042360dce14b09'] = 'Capture van het overgebleven bedrag is gelukt.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_27e600a9fa8e36c761aad9cb1ba5a156'] = 'Betaalmethode';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_9b24ac685f7ec44b2895b9d172d22ccc'] = 'Terugbetalen mislukt. Probeer het later nog eens of pas het bedrag aan.';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_2f5440e0b9e8647a7c9fa8b83593227d'] = 'Controle van de betaalstatus';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_1e3049067f8550c375896a2bdc8ef711'] = 'Pay. kon het API-token niet verifiëren. Controleer de API-gegevens.';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_e3dd21e0f18f6841f597999b57a314d7'] = 'Pay. heeft de toegang geweigerd. Controleer de rechten van het API-token voor dit verkooppunt.';
+$_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_d56ed52e6f6f2484bb40b187c541128e'] = 'Terugbetalingen kunnen niet zo snel na elkaar worden verwerkt.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_4c954ff0e9fcc592505a60dd3cf784cd'] = 'Capture mislukt.';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_76f0ed934de85cc7131910b32ede7714'] = 'Terugbetaling';
 $_MODULE['<{paynlpaymentmethods}prestashop>paynlpaymentmethods_1eb975026e9703d4f7cf01a3669dad59'] = 'De orderstatus wordt alleen bij een volledige terugbetaling aangepast naar `Terugbetaald`. De voorraad wordt hierbij niet aangepast.';
