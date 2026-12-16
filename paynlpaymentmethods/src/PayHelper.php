@@ -2,6 +2,7 @@
 
 namespace PaynlPaymentMethods\PrestaShop;
 use PayNL\Sdk\Config\Config as PayConfig;
+use PayNL\Sdk\Model\Pay\PayOrder;
 use Tools;
 use Configuration;
 use PrestaShopLogger;
@@ -13,6 +14,18 @@ class PayHelper
     public static function getPaymentDescription(int $cartId): string
     {
         return (Configuration::get('PAYNL_DESCRIPTION_PREFIX') ?: '') . $cartId;
+    }
+
+    public static function getRemainingRefundCents(PayOrder $payment, string $currency): ?int
+    {
+        $partlyRefunded = $payment->isRefundedPartial();
+        $refunded = $payment->getAmountRefunded();
+        if ($payment->getCurrency() !== $currency || (!$payment->isPaid() && !$partlyRefunded) || ($partlyRefunded && $refunded <= 0)) {
+            return null;
+        }
+
+        $paidCents = $payment->getCapturedAmount()?->getValue() ?: (int) round($payment->getAmount() * 100);
+        return max(0, $paidCents - (int) round(($refunded ?? 0) * 100));
     }
 
     public static function getAdminAjaxCsrfToken(?\Cookie $cookie = null): string
