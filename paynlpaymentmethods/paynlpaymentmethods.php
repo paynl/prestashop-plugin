@@ -375,10 +375,13 @@ class PaynlPaymentMethods extends PaymentModule
         $currency = new Currency($orderPayment->id_currency);
         $transactionId = (string)$orderPayment->transaction_id;
         $payOrderAmount = 0;
-        $alreadyRefunded = 0;
+        $refundCents = null;
         $prestaOrderStatusId = $order->getCurrentState();
 
+        $showRefundButton = false;
         $showPinRefundButton = false;
+        $showCaptureButton = false;
+        $showCaptureRemainingButton = false;
         $showStartPinButton = false;
 
         if (!$transactionId) {
@@ -396,20 +399,16 @@ class PaynlPaymentMethods extends PaymentModule
                 try {
                     $payOrder = $this->getPayOrder($transactionId);
                 } catch (Exception $e) {
-                    $payOrder = false;
-                    $useGMS = true;
+                    $payOrder = null;
                 }
 
-                if (isset($useGMS) || ($payOrder instanceof \PayNL\Sdk\Model\Pay\PayOrder && ($payOrder->isPaid() || $payOrder->isAuthorized()))) {
+                if ($payOrder === null || $payOrder->isPaid() || $payOrder->isAuthorized() || $payOrder->isRefundedPartial()) {
                     $payGmsOrder = $this->getPayRefundOrder($transactionId);
                     $this->helper->payLog('hookDisplayAdminOrder', 'gms: ' . $payGmsOrder->getStatusName());
+                    $refundCents = PayHelper::getRemainingRefundCents($payGmsOrder, $currency->iso_code);
 
-                    if ($payGmsOrder->isRefunded() || isset($useGMS)) {
+                    if ($payGmsOrder->isRefunded() || $payOrder === null) {
                         $payOrder = $payGmsOrder;
-                    }
-
-                    if ($currency->iso_code == 'EUR') {
-                        $alreadyRefunded = $payGmsOrder->getAmountRefunded();
                     }
                 }
 
@@ -444,7 +443,7 @@ class PaynlPaymentMethods extends PaymentModule
             }
         }
 
-        $amountFormatted = number_format(($order->total_paid - $alreadyRefunded), 2, ',', '.');
+        $amountFormatted = number_format($order->total_paid, 2, ',', '.');
         $amountPayFormatted = number_format($payOrderAmount, 2, ',', '.');
 
         $this->context->smarty->assign(array(
@@ -454,6 +453,7 @@ class PaynlPaymentMethods extends PaymentModule
           'PrestaOrderId' => $orderId,
           'amountCart' => number_format(($order->getOrdersTotalPaid() ?? 0), 2, ',', '.'),
           'amountFormatted' => $amountFormatted,
+          'refundAmountFormatted' => $refundCents === null ? '' : number_format($refundCents / 100, 2, ',', ''),
           'amountPayFormatted' => $amountPayFormatted,
           'currency' => $currency->iso_code,
           'pay_orderid' => $transactionId,

@@ -149,17 +149,11 @@ class PaynlPaymentMethodsAjaxModuleFrontController extends ModuleFrontController
     private function checkRefundBalance(Order $order, string $transactionId, float $amount, string $currency, $module): PayOrder
     {
         $payment = $module->getPayRefundOrder($transactionId, false);
-        $partlyRefunded = $payment->isRefundedPartial();
-        $refunded = $payment->getAmountRefunded();
-        if ($payment->getCurrency() !== $currency || (!$payment->isPaid() && !$partlyRefunded)
-            || ($partlyRefunded && $refunded <= 0)
-            || (int) $order->getCurrentState() === (int) Configuration::get('PS_OS_REFUND')
-        ) {
+        $remainingCents = PayHelper::getRemainingRefundCents($payment, $currency);
+        if ($remainingCents === null || (int) $order->getCurrentState() === (int) Configuration::get('PS_OS_REFUND')) {
             $this->returnResponse(false, 0, 'PAY payment does not allow this refund');
         }
 
-        $paidCents = $payment->getCapturedAmount()?->getValue() ?: round($payment->getAmount() * 100);
-        $remainingCents = $paidCents - round(($refunded ?? 0) * 100);
         if (round($amount * 100) > $remainingCents) {
             $this->returnResponse(false, 0, 'Amount exceeds the remaining refund balance');
         }
