@@ -1013,8 +1013,10 @@ class PaynlPaymentMethods extends PaymentModule
                 $transactionId = $payOrder->getOrderId();
                 $orderCurrency = new Currency($order->id_currency);
                 $payAmount = $payOrder->getAmount();
-                $orderPaymentIds = array_column($order->getOrderPayments(), 'transaction_id');
-                $orderPaymentIds[] = Transaction::getOrderTransactionId($order->reference, (int) $order->id_cart);
+                $orderPaymentIds = array_map(static fn($payment) => Transaction::getPayOrderId($order, $payment), $order->getOrderPayments());
+                if (!in_array(null, $orderPaymentIds, true)) {
+                    $orderPaymentIds[] = Transaction::getOrderTransactionId($order->reference, (int) $order->id_cart);
+                }
 
                 if (!in_array($transactionId, array_filter($orderPaymentIds), true) || round($payAmount * 100) !== round($order->total_paid * 100)|| $payOrder->getCurrency() !== $orderCurrency->iso_code) {
                     PrestaShopLogger::addLog('PAY payment reconciliation failed for ' . $transactionId, 3, null, 'Order', (int) $order->id);
@@ -1032,6 +1034,10 @@ class PaynlPaymentMethods extends PaymentModule
                         $order->reference
                     );
                     $dbTransaction = Transaction::get($transactionId);
+                } elseif (count($payPayments) > 1 && empty($dbTransaction['order_reference'])
+                    && (int) $dbTransaction['cart_id'] === (int) $order->id_cart && (int) $dbTransaction['customer_id'] === (int) $order->id_customer
+                ) {
+                    Transaction::bindToOrder($transactionId, (int) $order->id_cart, $order->reference);
                 }
                 $dbTransactionId = $dbTransaction['payment_option_id'] ?? null;
                 if ($profileId != $dbTransactionId && Configuration::get('PAYNL_AUTO_FOLLOW_PAYMENT_METHOD')) {
@@ -1040,6 +1046,9 @@ class PaynlPaymentMethods extends PaymentModule
                     $this->helper->payLog('processPayment (follow payment method)', $transactionId . ' - When processing order: ' . $orderId . ' the original payment method id: ' . $dbTransactionId . ' was changed to: ' . $profileId); // phpcs:ignore
                 }
                 $this->processingHelper->registerPayments($order, $transactionId, $payPayments, $paymentMethodName, $payAmount);
+                if (count($payPayments) > 1 && round($order->getTotalPaid(), 2) < round($payAmount, 2)) {
+                    return new ExchangeResponse(true, 'Processing partial payment');
+                }
             }
 
             $this->updateOrderHistory($order->id, $arrOrderState['id'], $cartId, $transactionId);

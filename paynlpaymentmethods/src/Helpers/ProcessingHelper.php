@@ -4,6 +4,7 @@ namespace PaynlPaymentMethods\PrestaShop\Helpers;
 
 use PaynlPaymentMethods\PrestaShop\PayHelper;
 use PaynlPaymentMethods\PrestaShop\PaymentMethod;
+use PaynlPaymentMethods\PrestaShop\Transaction;
 use Currency;
 use OrderHistory;
 use PrestaShopException;
@@ -78,6 +79,10 @@ class ProcessingHelper
     {
         (new PayHelper())->payLog('registerPayments', 'Update ' . $transactionId);
 
+        if ($totalAmount > 0 && round($order->total_paid_real ?? 0, 2) >= round($totalAmount, 2)) {
+            return $order->total_paid_real;
+        }
+
         $totalPaid = 0;
 
         foreach ($payPayments as $key => $payPayment) {
@@ -87,7 +92,7 @@ class ProcessingHelper
                 $payAmount = $totalAmount;
             }
 
-            if ($payAmount == 0) {
+            if ($payAmount <= 0) {
                 continue;
             }
 
@@ -104,25 +109,31 @@ class ProcessingHelper
                 $paymentMethodName = PaymentMethod::getName($transactionId, ($payPayment['paymentMethod']['id'] ?? null));
             }
 
+            $isPartial = $payAmount < round($totalAmount ?? $order->total_paid, 2);
+            $partId = preg_match(Transaction::PAYMENT_UUID, $payPayment['id'] ?? '') ? $payPayment['id'] : $transactionId . $suffix;
+            $paymentId = $isPartial ? $partId : $transactionId;
             foreach ($arrOrderPayment as $objOrderPayment) {
-                if ($objOrderPayment->transaction_id == $transactionId . $suffix) {
+                if (in_array($objOrderPayment->transaction_id, [$paymentId, $transactionId . $suffix], true)) {
                     $orderPayment = $objOrderPayment;
                 }
             }
 
-            $isNewPayment = $orderPayment === null;
+            // Reuse the unpaid row created at checkout for the first part.
+            $precreated = $isPartial && !$totalPaid && (float) ($order->total_paid_real ?? 0) === 0.0
+                && count($arrOrderPayment) === 1 && $arrOrderPayment[0]->transaction_id === $transactionId;
+            $isNewPayment = $orderPayment === null || $precreated;
             if ($isNewPayment) {
-                $orderPayment = new \OrderPayment();
+                $orderPayment = $precreated ? $arrOrderPayment[0] : new \OrderPayment();
                 $orderPayment->order_reference = $order->reference;
             }
-            if (empty($orderPayment->payment_method)) {
+            if ($precreated || empty($orderPayment->payment_method)) {
                 $orderPayment->payment_method = $paymentMethodName;
             }
-            if (empty($orderPayment->amount)) {
+            if ($precreated || empty($orderPayment->amount)) {
                 $orderPayment->amount = $payAmount;
             }
-            if (empty($orderPayment->transaction_id)) {
-                $orderPayment->transaction_id = $transactionId . $suffix;
+            if ($precreated || empty($orderPayment->transaction_id)) {
+                $orderPayment->transaction_id = $paymentId;
             }
             if (empty($orderPayment->id_currency)) {
                 $orderPayment->id_currency = $order->id_currency;

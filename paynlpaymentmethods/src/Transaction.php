@@ -10,6 +10,7 @@ use DbQuery;
  */
 class Transaction
 {
+    public const PAYMENT_UUID = '/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i';
 
     /**
      * @param $cartId
@@ -72,17 +73,26 @@ class Transaction
     }
 
     /**
-     * @return string|null An empty ID allows PIN initiation. Null indicates an unverified payment suffix.
+     * @return string|null An empty ID allows PIN initiation. Null indicates an unverified payment.
      */
     public static function getPayOrderId(\Order $order, $orderPayment): ?string
     {
         $paymentId = (string) ($orderPayment->transaction_id ?? '');
-        if (!preg_match('/\A(.+)_[1-9][0-9]*\z/', $paymentId, $matches)) {
+        $hasSuffix = preg_match('/\A(.+)_[1-9][0-9]*\z/', $paymentId, $matches);
+        if (!$hasSuffix && !preg_match(self::PAYMENT_UUID, $paymentId)) {
             return $paymentId;
         }
 
-        $payId = self::getOrderTransactionId($order->reference, (int) $order->id_cart, (int) $order->id_customer);
-        return $payId === $matches[1] ? $payId : null;
+        // Legacy suffixes identify the parent even on orders created before order_reference was stored.
+        $match = "order_reference = '" . pSQL($order->reference) . "'";
+        if ($hasSuffix) {
+            $match = "transaction_id = '" . pSQL($matches[1]) . "' AND ($match OR order_reference IS NULL OR order_reference = '')";
+        }
+        return Db::getInstance()->getValue(
+            "SELECT MIN(transaction_id) FROM `" . _DB_PREFIX_ . "pay_transactions` WHERE " . $match
+            . " AND cart_id = " . (int) $order->id_cart . " AND customer_id = " . (int) $order->id_customer
+            . " HAVING COUNT(DISTINCT transaction_id) = 1"
+        ) ?: null;
     }
 
     /**
