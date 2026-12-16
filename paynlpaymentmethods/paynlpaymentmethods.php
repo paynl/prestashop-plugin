@@ -373,7 +373,7 @@ class PaynlPaymentMethods extends PaymentModule
         }
 
         $currency = new Currency($orderPayment->id_currency);
-        $transactionId = (string)$orderPayment->transaction_id;
+        $transactionId = Transaction::getPayOrderId($order, $orderPayment);
         $payOrderAmount = 0;
         $refundCents = null;
         $prestaOrderStatusId = $order->getCurrentState();
@@ -385,7 +385,7 @@ class PaynlPaymentMethods extends PaymentModule
         $showStartPinButton = false;
 
         if (!$transactionId) {
-            if (in_array($order->payment, ['PIN', 'InStore payment'])) {
+            if ($transactionId === '' && in_array($order->payment, ['PIN', 'InStore payment'])) {
                 $showStartPinButton = true;
             } else {
                 $this->helper->payLog('hookDisplayAdminOrder', 'Transaction ID is empty or null for order: ' . $orderId);
@@ -497,7 +497,7 @@ class PaynlPaymentMethods extends PaymentModule
             $action = $bShouldCapture ? 'capture' : 'void';
             $orderPayments = $order->getOrderPayments();
             $orderPayment = reset($orderPayments);
-            $transactionId = (string)$orderPayment->transaction_id;
+            $transactionId = Transaction::getPayOrderId($order, $orderPayment);
 
             # Check if transaction ID is valid
             if (empty($transactionId)) {
@@ -707,7 +707,10 @@ class PaynlPaymentMethods extends PaymentModule
                     $currencyId = $orderPayment->id_currency;
                     $currency = new Currency($currencyId);
                     $strCurrency = $currency->iso_code;
-                    $transactionId = $orderPayment->transaction_id ?? null;
+                    $transactionId = Transaction::getPayOrderId($order, $orderPayment);
+                    if (!$transactionId) {
+                        throw new Exception('No matching PAY transaction for this order');
+                    }
                     if (!empty($refundAmount) && $refundAmount > 0) {
                         $payRefundRequest = new TransactionRefundRequest($transactionId, $refundAmount, $strCurrency);
                         $payRefundRequest->setConfig($this->helper->getConfig())->start();
