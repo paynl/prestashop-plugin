@@ -652,7 +652,7 @@ class PaynlPaymentMethods extends PaymentModule
         if (parent::uninstall()) {
             // Delete configuration values
             $paynlKeys = [
-                'FEE_PRODUCT_ID', 'API_TOKEN', 'SERVICE_ID', 'TOKEN_CODE', 'TEST_MODE',
+                'FEE_PRODUCT_ID', 'API_TOKEN', 'SERVICE_ID', 'SERVICE_SECRET', 'TOKEN_CODE', 'TEST_MODE',
                 'FAILOVER_GATEWAY', 'CUSTOM_FAILOVER_GATEWAY', 'VALIDATION_DELAY',
                 'PAYLOGGER', 'DESCRIPTION_PREFIX', 'CORE', 'PAYMENTMETHODS', 'LANGUAGE',
                 'SHOW_IMAGE', 'STANDARD_STYLE', 'AUTO_CAPTURE', 'TEST_IPADDRESS',
@@ -1459,7 +1459,7 @@ class PaynlPaymentMethods extends PaymentModule
         $paymentMethodsFromPay = [];
         try {
             $config = $this->helper->getConfig();
-            $slCode = Tools::getValue('PAYNL_SERVICE_ID', Configuration::get('PAYNL_SERVICE_ID'));
+            $slCode = trim((string)Configuration::get('PAYNL_SERVICE_ID'));
             if (empty($slCode)) {
                 throw new Exception('empty sl');
             }
@@ -1472,6 +1472,7 @@ class PaynlPaymentMethods extends PaymentModule
                 $paymentMethodsFromPay[$method->getId()] = $method;
             }
 
+            Configuration::updateValue('PAYNL_SERVICE_SECRET', json_encode([$slCode => trim($service->getSecret())]));
             Configuration::updateValue('PAYNL_CORES', json_encode(['dateSaved' => date('Y-m-d'), 'cores' => $service->getCores()]));
             Configuration::updateValue('PAYNL_TERMINALS', json_encode(['dateSaved' => date('Y-m-d'), 'terminals' => $service->getTerminals()]));
             Configuration::updateValue('PAYNL_ISSUERS', json_encode(['dateSaved' => date('Y-m-d'), 'issuers' => $service->getBanks()]));
@@ -1492,6 +1493,7 @@ class PaynlPaymentMethods extends PaymentModule
 
         if (is_array($savedPaymentMethods)) {
             foreach ($savedPaymentMethods as $_savedMethod) {
+                unset($_savedMethod['payparts_secret']);
                 $localMethods[$_savedMethod['id']] = $_savedMethod;
             }
         }
@@ -1774,8 +1776,6 @@ class PaynlPaymentMethods extends PaymentModule
         }
         $processingHtml = '';
 
-        $payMethods = $this->retrievePayMethods();
-
         if (Tools::isSubmit('btnSubmit')) {
             $postErrors = [];
 
@@ -1794,9 +1794,10 @@ class PaynlPaymentMethods extends PaymentModule
             }
 
             # Either way, save the settings...
-            $processingHtml = $this->validateAndProcessSubmit($payMethods);
+            $processingHtml = $this->validateAndProcessSubmit();
         }
 
+        $payMethods = $this->retrievePayMethods();
         try {
             $arrResult = $this->syncPaymentMethods($payMethods);
             if (empty($arrResult)) {
@@ -1808,6 +1809,11 @@ class PaynlPaymentMethods extends PaymentModule
 
         if ($payMethods === false) {
             return $processingHtml . $this->renderAccountSettingsForm();
+        }
+
+        $cards = $this->avMethods[PaymentMethod::METHOD_CREDITCARDS_GROUPED] ?? null;
+        if (!empty($cards->enabled) && !empty($cards->payparts) && PayHelper::getServiceSecret() === '') {
+            $this->adminDisplayWarning($this->l('Pay.Parts is unavailable because the sales location secret is missing. Standard credit card checkout will be used.'));
         }
 
         return $processingHtml . $this->renderAccountSettingsForm() . $this->renderPaymentMethodsForm() . $this->renderFeatureRequest();
@@ -1829,28 +1835,11 @@ class PaynlPaymentMethods extends PaymentModule
     }
 
     /**
-     * @param array $payStandards
-     * @return false|string
+     * @return string
      */
-    protected function validateAndProcessSubmit($payStandards = [])
+    protected function validateAndProcessSubmit()
     {
-        if (Tools::isSubmit('btnSubmit'))
-        {
-            $savingMethods = json_decode(Tools::getValue('PAYNL_PAYMENTMETHODS'), true);
-
-            foreach ($savingMethods as $saving_method) {
-                if (!isset($payStandards[$saving_method['id']])) {continue;
-                } else {
-                    $method = $payStandards[$saving_method['id']];
-                }
-                /*
-                if (($method->getMinAmount() / 100) > $saving_method['min_amount']) {
-                    $x = $method->getName() . ' minimum amount must not be lower than ' . ($method->getMinAmount()/100) . ' . You requested: ' . $saving_method['min_amount'] . PHP_EOL;
-                    $this->adminDisplayWarning($x);
-                    return false;
-                }*/
-            }
-
+        if (Tools::isSubmit('btnSubmit')) {
             Configuration::updateValue('PAYNL_API_TOKEN', Tools::getValue('PAYNL_API_TOKEN'));
             Configuration::updateValue('PAYNL_SERVICE_ID', Tools::getValue('PAYNL_SERVICE_ID'));
             Configuration::updateValue('PAYNL_TOKEN_CODE', Tools::getValue('PAYNL_TOKEN_CODE'));
