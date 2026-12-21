@@ -61,6 +61,15 @@ class PayHelper
         return $config;
     }
 
+    public static function getServiceSecret(): string
+    {
+        $serviceId = trim((string)Configuration::get('PAYNL_SERVICE_ID'));
+        $secrets = json_decode((string)Configuration::get('PAYNL_SERVICE_SECRET'), true);
+        $secret = $secrets[$serviceId] ?? '';
+
+        return str_contains($secret, '***') ? '' : $secret;
+    }
+
     /**
      * @return boolean
      */

@@ -62,14 +62,8 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
                 throw new Exception('Cart not found');
             }
 
-            $settings = PaymentMethod::getPaymentMethodSettings(PaymentMethod::METHOD_CREDITCARDS_GROUPED);
             if (!PaymentMethod::isPayPartsEnabled(PaymentMethod::METHOD_CREDITCARDS_GROUPED)) {
                 throw new Exception('PayParts is not available.');
-            }
-
-            $secret = isset($settings->payparts_secret) ? trim((string)$settings->payparts_secret) : '';
-            if ($secret === '') {
-                throw new Exception('PayParts secret is not configured.');
             }
 
             $serviceId = trim((string)Configuration::get('PAYNL_SERVICE_ID'));
@@ -122,7 +116,7 @@ class PaynlPaymentMethodsPaypartsModuleFrontController extends ModuleFrontContro
 
             $config = new Config();
             $config->setUsername($serviceId);
-            $config->setPassword($secret);
+            $config->setPassword(PayHelper::getServiceSecret());
 
             $request = new PayPartsSessionCreateRequest();
             $request->setConfig($config);
