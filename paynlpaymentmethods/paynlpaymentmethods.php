@@ -1060,6 +1060,10 @@ class PaynlPaymentMethods extends PaymentModule
                 try {
                     $currency_order = new Currency($cart->id_currency);
 
+                    if ($paymentMethodName === 'Pay.' && $this->hasPayPartsSession($payOrder, $cart)) {
+                        $paymentMethodName = PaymentMethod::getName($transactionId, PaymentMethod::METHOD_CREDITCARDS_GROUPED);
+                    }
+
                     $this->helper->payLog(
                       'processPayment (paid)',
                       'orderStateName:' . $arrOrderState['name'] . '. iOrderState: ' . $arrOrderState['id'] . '. iState:' . $iState . '. CurrencyOrder: ' . $currency_order->iso_code . '. CartOrderTotal: ' . $cart->getOrderTotal(
@@ -1126,6 +1130,21 @@ class PaynlPaymentMethods extends PaymentModule
         }
 
         return new ExchangeResponse(true, $message);
+    }
+
+    private function hasPayPartsSession(\PayNL\Sdk\Model\Pay\PayOrder $payOrder, Cart $cart): bool
+    {
+        // The exchange can arrive before Pay.Parts links the session to the order ID.
+        try {
+            $sessionId = $payOrder->getUuid() ?: $payOrder->getId();
+        } catch (Error) {
+            return false; // The SDK leaves id uninitialized when omitted.
+        }
+
+        $session = $sessionId !== '' ? Transaction::get($sessionId) : [];
+        return (int) ($session['payment_option_id'] ?? 0) === PaymentMethod::METHOD_CREDITCARDS_GROUPED
+            && (int) $session['cart_id'] === (int) $cart->id
+            && (int) $session['customer_id'] === (int) $cart->id_customer;
     }
 
     private function setCustomerAddress(\PayNL\Sdk\Model\Pay\PayOrder $payOrder, Cart $cart)
