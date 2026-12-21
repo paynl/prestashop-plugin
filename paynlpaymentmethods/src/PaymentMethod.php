@@ -30,7 +30,7 @@ class PaymentMethod
             return false;
         }
 
-        if (!isset($settings->payparts)) {
+        if (!isset($settings->payparts) || PayHelper::getServiceSecret() === '') {
             return false;
         }
 
