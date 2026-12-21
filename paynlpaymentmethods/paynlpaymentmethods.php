@@ -145,6 +145,9 @@ class PaynlPaymentMethods extends PaymentModule
 
 
         $this->context->controller->addJs($this->_path . 'views/js/PAY_checkout.js');
+        if (Configuration::get('PAYNL_SHOW_IMAGE')) {
+            $this->context->controller->addCSS($this->_path . 'views/css/PAY_logos.css');
+        }
         if (Configuration::get('PAYNL_STANDARD_STYLE', null, null, null, 1)) {
             $this->context->controller->addCSS($this->_path . 'views/css/PAY_checkout.css');
         }
