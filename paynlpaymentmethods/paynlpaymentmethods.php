@@ -1063,6 +1063,10 @@ class PaynlPaymentMethods extends PaymentModule
             if ($payOrder->isPaid() || $payOrder->isAuthorized() || $payOrder->isBeingVerified()) {
                 try {
                     $currency_order = new Currency($cart->id_currency);
+                    if ($payOrder->getCurrency() !== $currency_order->iso_code) {
+                        PrestaShopLogger::addLog('PAY payment reconciliation failed for ' . $transactionId, 3, null, 'Cart', (int) $cartId);
+                        return new ExchangeResponse(false, 'PAY payment does not match the cart');
+                    }
 
                     if ($paymentMethodName === 'Pay.' && $this->hasPayPartsSession($payOrder, $cart)) {
                         $paymentMethodName = PaymentMethod::getName($transactionId, PaymentMethod::METHOD_CREDITCARDS_GROUPED);
