@@ -1,0 +1,12 @@
+form.paynl-payparts {
+    margin-top: -22px;
+}
+
+.paynl-payparts .checkout-label {
+    padding-top: 10px;
+    margin-bottom: -2px;
+}
+
+.paynl-payparts #card-section {
+    padding-bottom: 20px;
+}

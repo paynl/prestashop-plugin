@@ -157,6 +157,7 @@ class PaynlPaymentMethods extends PaymentModule
         if (PaymentMethod::isPayPartsEnabled()) {
             $phpSelf = $this->context->controller->php_self ?? '';
             if ($phpSelf === 'order') {
+                $this->context->controller->addCSS($this->_path . 'views/css/payparts.css');
                 $apiUrl = 'https://parts.pay.nl';
                 $languageIso = $this->context->language->iso_code ?? 'nl';
                 $language = in_array($languageIso, ['nl', 'en', 'de', 'fr'], true) ? $languageIso : 'nl';
